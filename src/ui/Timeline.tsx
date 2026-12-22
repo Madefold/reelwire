@@ -4,7 +4,7 @@ import { findShader } from '../core/registry.ts';
 import { clipEnd, findClip, newId, projectFrames, type Clip, type Media, type Track } from '../core/types.ts';
 import { MIME, addItem, applyShader, dragging, editText, itemOps, type Item } from './actions.ts';
 import { agent } from './agent.ts';
-import { IconButton } from './controls.tsx';
+import { IconButton, Modal } from './controls.tsx';
 import { ed, timecode, useEd } from './editor.ts';
 import { Icon } from './icons.tsx';
 
@@ -14,8 +14,61 @@ const icons: Record<Clip['type'], string> = { video: 'media', audio: 'wave', ima
 
 interface Ghost { track: string | null; kind: Track['kind']; at: number; len: number; edge: number | null; line: number | null }
 
+function AddVideo({ frame, close, reveal }: { frame: number; close: () => void; reveal: (frame: number) => void }) {
+  const e = useEd(), p = e.project, input = useRef<HTMLInputElement>(null);
+  const [mode, choose] = useState<'insert' | 'end' | 'layer'>(frame ? 'insert' : 'end');
+  const videos = p.media.filter(m => m.kind === 'video' && !e.missing.has(m.id));
+  const choices = [
+    ['insert', 'Insert at orange line', 'Split the main clip here and move the rest of this track right. Other tracks stay in place.'],
+    ['end', 'Add to end', 'Continue after the last video on the main track.'],
+    ['layer', 'Overlay at orange line', 'Play both videos together on separate tracks. Both audio tracks will play.'],
+  ] as const;
+  function place(media: Media) {
+    if (ed.project.id !== p.id) return;
+    const id = newId('c'), ops: Op[] = [];
+    let track = ed.mainId;
+    if (mode === 'layer') {
+      track = newId('vis');
+      ops.push({ op: 'addTrack', kind: 'visual', id: track });
+    }
+    ops.push({ op: 'addClip', media: media.id, id, track, at: mode === 'end' ? undefined : frame / p.fps,
+      insert: mode === 'insert' ? 'exact' : false });
+    if (!ed.do(ops, 'Add video · ' + media.name)) return;
+    ed.select([id], mode === 'layer');
+    reveal(findClip(ed.project, id)!.clip.start);
+    close();
+  }
+  async function importVideo(file: File) {
+    const [m] = await ed.addFiles([{ name: file.name, file }], { place: false });
+    if (!m || !input.current?.closest('dialog')?.open) return;
+    if (m.kind !== 'video') { ed.toast('Choose a video file.', true); return; }
+    place(m);
+  }
+  return <Modal title="Add video" onClose={close}>
+    <p className="note">Orange line · {timecode(frame, p.fps)}</p>
+    <fieldset className="video-placement" disabled={!!e.importing}>
+      <legend className="sr">Where to add the video</legend>
+      {choices.map(([value, title, detail]) => <label key={value}>
+        <input type="radio" name="placement" checked={mode === value} onChange={() => choose(value)} />
+        <span><b>{title}</b><small>{detail}</small></span>
+      </label>)}
+    </fieldset>
+    <input hidden ref={input} type="file" accept="video/*,.mkv,.mov,.webm" onChange={ev => {
+      const file = ev.target.files?.[0]; ev.target.value = ''; if (file) void importVideo(file);
+    }} />
+    <button type="button" className="btn primary wide" disabled={!!e.importing} onClick={() => input.current?.click()}>
+      <Icon name="plus" />{e.importing ? 'Reading video…' : 'Choose video from device'}
+    </button>
+    {!!videos.length && <><h3>Or use a video from Media</h3><div className="video-library">{videos.map(m =>
+      <button type="button" key={m.id} disabled={!!e.importing} onClick={() => place(m)} title={m.name}>
+        <Icon name="media" /><span>{m.name}</span><small>{timecode(Math.round(m.duration * p.fps), p.fps)}</small>
+      </button>)}</div></>}
+  </Modal>;
+}
+
 export function Timeline() {
   const e = useEd(), p = e.project, fps = p.fps, total = projectFrames(p), scroller = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null);
+  const [addingAt, setAddingAt] = useState<number | null>(null);
   const [pps, setPps] = useState(60), ppf = pps / fps, live = useRef({ ppf, pps }); live.current = { ppf, pps };
   const [win, setWin] = useState({ x: 0, w: 1200 }), [ghost, setGhost] = useState<Ghost | null>(null), [moving, setMoving] = useState<string[]>([]), [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null), [line, setLine] = useState<number | null>(null);
   const visual = p.tracks.filter(t => t.kind === 'visual'), rows = [...visual].reverse().concat(p.tracks.filter(t => t.kind === 'audio')), main = visual[0]?.id;
@@ -114,7 +167,20 @@ export function Timeline() {
   const inner = Math.max(total * ppf + 400, (scroller.current?.clientWidth ?? 800) - HEAD), y = (id: string) => { let top = RULER; for (const t of rows) { if (t.id === id) return top; top += heightOf(t, t.id === main) + 1; } return top; };
   return (
     <section className={`timeline ${agent.working ? 'agent-at-work' : ''}`} aria-label="Timeline">
+      {addingAt !== null && <AddVideo frame={addingAt} close={() => setAddingAt(null)} reveal={frame => {
+        ed.seek(frame);
+        requestAnimationFrame(() => {
+          const s = scroller.current;
+          if (!s) return;
+          const x = frame * live.current.ppf;
+          if (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth - HEAD - 80) s.scrollLeft = Math.max(0, x - 80);
+        });
+      }} />}
       <div className="tl-bar">
+        {!!total && <button type="button" className="tool add-video" onClick={() => {
+          if (e.playing) e.pause();
+          setAddingAt(e.frame);
+        }}><Icon name="plus" />Add video</button>}
         <button type="button" className="tool" title="Cut in two at the orange line  (S)" disabled={!total} onClick={() => e.split()}><Icon name="split" />Split</button>
         <IconButton icon="trash" label="Delete" keys="Del" disabled={!e.selection.length} onClick={() => e.remove()} />
         <IconButton icon="copy" label="Duplicate" keys="Ctrl+D" disabled={!e.selection.length} onClick={() => e.duplicate(e.selection)} />

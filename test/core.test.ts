@@ -95,3 +95,15 @@ describe('captions', () => {
 });
 
 it('describes the project compactly', () => expect(describeProject(run(base(), { op: 'addClip', id: 'A', media: 'v', in: 1, duration: 4 }))).toContain('[A] 0-4s video media=v source=1-5s'));
+
+it('inserts at an exact frame, preserving source speed, gaps and other tracks', () => {
+  const p = run(base(),
+    { op:'addClip', id:'first', media:'v', track:'main', in:1, duration:4, speed:2 },
+    { op:'addClip', id:'next', media:'v', track:'main', at:6, duration:2 },
+    { op:'addClip', id:'sound', media:'a', track:'audio1', at:1, duration:6 });
+  const q = run(p, { op:'addClip', id:'new', media:'v', track:'main', at:3, duration:2, insert:'exact' });
+  expect(main(q).map(row => row.slice(1))).toEqual([[0,3,1],[3,5,0],[5,6,7],[8,10,0]]);
+  expect(q.tracks[1]).toEqual(p.tracks[1]);
+  const gap = run(p, { op:'addClip', id:'gap', media:'v', track:'main', at:5, duration:2, insert:'exact' });
+  expect(main(gap)).toEqual([['first',0,4,1],['gap',5,7,0],['next',8,10,0]]);
+});

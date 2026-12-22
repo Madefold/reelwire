@@ -14,7 +14,7 @@ export interface ClipSettings {
   animIn?: AnimInstance | null; animOut?: AnimInstance | null;
 }
 export type Op =
-  | ({ op: 'addClip'; id?: string; type?: ClipType; media?: string; track?: string; at?: number; duration?: number; in?: number; out?: number; insert?: boolean } & ClipSettings)
+  | ({ op: 'addClip'; id?: string; type?: ClipType; media?: string; track?: string; at?: number; duration?: number; in?: number; out?: number; insert?: boolean | 'exact' } & ClipSettings)
   | { op: 'updateClips'; clips: string[]; set: ClipSettings }
   | { op: 'moveClip'; clip: string; at?: number; track?: string; insert?: boolean }
   | { op: 'trimClip'; clip: string; start?: number; end?: number; ripple?: boolean }
@@ -70,9 +70,21 @@ export function sourceFrames(p: Project, c: Clip): number {
 const kindOf = (t: ClipType): Track['kind'] => (t === 'audio' ? 'audio' : 'visual');
 
 /** Puts a clip on a track, pushing later clips right when `insert` is set. Refuses to overlap silently. */
-function place(p: Project, trackId: string, clip: Clip, insert?: boolean): Project {
+function place(p: Project, trackId: string, clip: Clip, insert?: boolean | 'exact'): Project {
   const t = getTrack(p, trackId);
   if (t.kind !== kindOf(clip.type)) fail(`A ${clip.type} clip cannot go on the ${t.kind} track "${t.id}"`);
+  // An explicit playhead insert keeps both sides of the source and ripples this track only.
+  if (insert === 'exact') {
+    const at = clip.start;
+    const parts = t.clips.flatMap(c => {
+      if (clipEnd(c) <= at) return [c];
+      if (c.start >= at) return [{ ...c, start: c.start + clip.duration }];
+      const offset = at - c.start;
+      return [slice(p, c, 0, offset, c.id),
+        { ...slice(p, c, offset, c.duration, newId('c')), start: clipEnd(clip) }];
+    });
+    return setTrack(p, trackId, [...parts, clip]);
+  }
   const hit = overlapping(t, clip.start, clipEnd(clip), clip.id);
   if (!hit) return setTrack(p, trackId, [...t.clips.filter(c => c.id !== clip.id), clip]);
   if (!insert) return fail(`${secs(p, clip.start)}s to ${secs(p, clipEnd(clip))}s on track "${t.id}" overlaps clip "${hit.id}" (${secs(p, hit.start)}s to ${secs(p, clipEnd(hit))}s). Use insert:true to push later clips right, pick another time, or leave out "track" to use a free one.`);

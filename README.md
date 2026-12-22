@@ -8,6 +8,12 @@ The repository, local bridge and MCP integration retain the name `reelwire` for 
 
 **Try it now: https://mohitrai6236.github.io/reelwire/** (Chrome or Edge). Your videos stay on your device.
 
+## Add another video
+
+Move the orange line to the desired time and click **Add video** beside **Split**. Choose **Insert at orange line** to interrupt the current shot and resume it afterward, **Add to end** to continue the main track, or **Overlay at orange line** to play both clips together. Choose a file from your device or click a video already in Media.
+
+Insert moves only the main track. Separate music, titles and captions keep their original timing. Overlay includes both clips’ audio, so turn down the new clip’s volume in **Adjust** if needed.
+
 ## Review an edit before delivery
 
 Open **Review** in the right panel. **Find pauses** measures the mixed audio locally. Enter the desired final length in seconds, or leave it blank for the shortest proposed edit. Kynelume distributes the reduction across interior pauses, keeps breathing room on both sides and avoids text, transitions and clip boundaries. If there is too little quiet time, the panel shows the closest achievable runtime.

@@ -120,3 +120,15 @@ dialog { margin: auto; padding: 0; border: 1px solid var(--edge); border-radius:
 .review article button:hover { color: var(--them); }
 .review article span { float: right; color: var(--them); font-weight: 450; }
 .review article p { margin: 4px 0; color: var(--dim); overflow-wrap: anywhere; }
+
+.tool.add-video { color: var(--you); background: #f2a93b12; }
+.video-placement { border: 0; padding: 0; display: grid; gap: 6px; }
+.video-placement label { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 7px; background: var(--raise); border: 1px solid transparent; cursor: pointer; }
+.video-placement label:has(:checked) { border-color: var(--you); background: #f2a93b0d; }
+.video-placement input { margin-top: 2px; accent-color: var(--you); }
+.video-placement small, .video-library small { display: block; color: var(--dim); font-size: 12px; line-height: 1.4; }
+.video-placement small { margin-top: 3px; }
+.video-library { max-height: 145px; overflow-y: auto; }
+.video-library button { display: flex; width: 100%; gap: 8px; align-items: center; padding: 8px; border-radius: 5px; text-align: left; }
+.video-library button:hover { background: var(--hover); }
+.video-library span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
