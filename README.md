@@ -39,7 +39,7 @@ The website can also use the Claude Code or Codex on your computer. Start Reelwi
 npm start -- --site https://mohitrai6236.github.io/reelwire/
 ```
 
-Then click **Connect Claude Code or Codex** on the website, click **Connect to this computer**, and choose **Allow** if Chrome asks. Only do this for a site you trust. The permission covers every page under `mohitrai6236.github.io`, and lasts until you stop Reelwire.
+Then click **Connect Claude Code or Codex** on the website, click **Connect to this computer**, and choose **Allow** if Chrome asks. Only do this for a site you trust. The permission covers every page under `mohitrai6236.github.io`, and ends when you press Ctrl+C.
 
 ## Host your own copy
 

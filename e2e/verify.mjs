@@ -68,6 +68,13 @@ try {
     const tok = readFileSync(join(sec.home, 'token'), 'utf8').trim();
     await assert.rejects(() => wsConnect(`ws://127.0.0.1:${sec.port}/agent`, { headers: { 'x-reelwire-token': tok, Origin: sec.url } }), /401|403|unexpected/i);
   });
+  await check('lets a hosted site in only for a holder of the token, and out again', async () => {
+    const tok = readFileSync(join(sec.home, 'token'), 'utf8').trim(), site = 'https://site.example', editor = () => wsConnect(`ws://127.0.0.1:${sec.port}/editor`, { headers: { Origin: site } });
+    const ask = (method, headers, origin = site) => fetch(`${sec.url}/site?origin=${encodeURIComponent(origin)}`, { method, headers }).then(r => r.status);
+    assert.equal(await ask('PUT', {}), 403); assert.equal(await ask('PUT', { 'x-reelwire-token': 'deadbeef' }), 403); assert.equal(await ask('PUT', { 'x-reelwire-token': tok }, 'http://site.example'), 403); await assert.rejects(editor);
+    assert.equal(await ask('PUT', { 'x-reelwire-token': tok }), 200); assert.equal(await editor(), true); assert.equal(await rawGet(sec.port, '/health', { Origin: 'https://other.example' }), 403);
+    assert.equal(await ask('DELETE', { 'x-reelwire-token': tok }), 200); await assert.rejects(editor);
+  });
   await check('allows /agent WS with valid token and no Origin', async () => {
     const tok = readFileSync(join(sec.home, 'token'), 'utf8').trim();
     assert.equal(await wsConnect(`ws://127.0.0.1:${sec.port}/agent`, { headers: { 'x-reelwire-token': tok } }), true);

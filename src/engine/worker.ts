@@ -6,7 +6,7 @@ import { exportVideo, type ExportOptions } from './export.ts';
 import { MediaPool, openFile } from './media.ts';
 import { Mixer } from './mixer.ts';
 import { Renderer } from './renderer.ts';
-import { clearTextCache } from './text.ts';
+import { fontArrived, privateName } from './text.ts';
 
 const pool = new MediaPool(), mixer = new Mixer(pool);
 let project: Project | null = null;
@@ -38,14 +38,20 @@ function tick() {
 const quiet = () => (side ??= new Renderer(new OffscreenCanvas(640, 360), pool));
 const need = () => { if (!project) throw new Error('No project is loaded'); return project; };
 let busy: Promise<unknown> = Promise.resolve();
-const inTurn = <T>(fn: () => Promise<T>): Promise<T> => { const r = busy.then(fn, fn); busy = r.catch(() => {}); return r; };
+/** Exports, sheets and stills wait for the fonts. The live preview does not; it redraws when they arrive. */
+let fontsReady: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(fn: () => Promise<T>): Promise<T> => { const r = busy.then(() => fontsReady).then(fn, fn); busy = r.catch(() => {}); return r; };
 const cancels = new Map<number, { cancelled: boolean }>();
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 
 const api = {
   async fonts(list: { family: string; url: string; weight?: string; style?: string }[]) {
-    await Promise.all(list.map(async f => { try { const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight, style: f.style }); (self as unknown as { fonts: FontFaceSet }).fonts.add(await face.load()); } catch { /* falls back to a system font */ } }));
-    clearTextCache(); if (view && last >= 0) { wanted = last; void pump(); }
+    const add = (self as unknown as { fonts: FontFaceSet }).fonts;
+    await (fontsReady = Promise.all([...new Set(list.map(f => f.family))].map(async family => {
+      const faces = await Promise.allSettled(list.filter(f => f.family === family).map(f => new FontFace(privateName(family), `url(${f.url})`, { weight: f.weight, style: f.style }).load()));
+      const ok = faces.flatMap(f => (f.status === 'fulfilled' ? [f.value] : [])); if (!ok.length) return; // a system font stands in
+      for (const f of ok) add.add(f); fontArrived(family); if (view && last >= 0 && !playing) { wanted = last; void pump(); }
+    })));
   },
   async attach(canvas: OffscreenCanvas) { view = new Renderer(canvas, pool); canvas.addEventListener('webglcontextlost', () => post({ ev: 'lost' })); },
   async resize(w: number, h: number) { view?.comp.resize(w, h); wanted ??= Math.max(0, last); void pump(); },
@@ -124,7 +130,7 @@ const api = {
   }),
   /** Compiles a shader and returns the compiler's complaint, or null when it is fine. */
   async check(d: ShaderDef): Promise<string | null> { try { void defaultParams(d); quiet().comp.shader(d); return null; } catch (e) { return (e as Error).message; } },
-  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); try { return await exportVideo(p, pool, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); } },
+  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); try { await fontsReady; return await exportVideo(p, pool, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); } },
   /** Timers in a hidden tab can be held back for a minute. Workers keep time. */
   async sleep(ms: number) { await new Promise(r => setTimeout(r, ms)); },
   async cancel(job: number) { const s = cancels.get(job); if (s) s.cancelled = true; },

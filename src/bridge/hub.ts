@@ -41,7 +41,7 @@ export interface Hub { url: string; port: number; close(): void; call(agent: str
 /** Sits between agents and the open editor tab. Holds no project data. Rejects with EADDRINUSE when one already runs. */
 export function startHub(o: HubOptions): Promise<Hub> {
   const port = o.port ?? PORT, secret = token(), origins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`, ...(process.env.REELWIRE_ORIGINS ?? '').split(',').filter(Boolean), ...(o.site ? [o.site] : [])]);
-  const editors: { ws: WebSocket; seen: number; project: string }[] = [], agents = new Map<string, string>(), downloads = new Map<string, string>(), uploads = new Map<string, { path: string; overwrite: boolean }>();
+  const editors: { ws: WebSocket; seen: number; project: string; origin?: string }[] = [], agents = new Map<string, string>(), downloads = new Map<string, string>(), uploads = new Map<string, { path: string; overwrite: boolean }>();
   const waiting = new Map<number, { ok: (r: ToolResult) => void; ws: WebSocket }>(), runs = new Map<string, { child: { kill(): void }; ws: WebSocket }>(); let n = 0;
   const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
   const allowed = (r: IncomingMessage) => hosts.has(r.headers.host ?? '') && (!r.headers.origin || origins.has(r.headers.origin));
@@ -54,6 +54,11 @@ export function startHub(o: HubOptions): Promise<Hub> {
     if (req.headers.origin) { base['Access-Control-Allow-Origin'] = req.headers.origin; base['Access-Control-Allow-Methods'] = 'GET, PUT'; base.Vary = 'Origin'; }
     if (req.method === 'OPTIONS') { res.writeHead(204, base).end(); return; }
     if (url.pathname === '/health') { res.writeHead(200, { ...base, 'Content-Type': 'application/json' }).end(JSON.stringify({ app: 'reelwire', version: VERSION, editors: editors.length, by: o.by ?? 'app' })); return; }
+    // Lets a hosted copy in, or shuts it out again. Only a program that can read the secret may ask, never a web page.
+    if (url.pathname === '/site' && (req.method === 'PUT' || req.method === 'DELETE')) {
+      const site = url.searchParams.get('origin') ?? ''; if (req.headers.origin || !same(String(req.headers['x-reelwire-token'] ?? ''), secret) || !/^https:\/\/[^/]+$/.test(site)) { res.writeHead(403, base).end('Not allowed'); return; }
+      if (req.method === 'PUT') origins.add(site); else { origins.delete(site); for (const e of editors) if (e.origin === site) e.ws.close(); } res.writeHead(200, base).end('ok'); return;
+    }
     const [, area, key] = url.pathname.split('/');
     if (area === 'media' && req.method === 'GET') {
       const p = downloads.get(key); if (!p) { res.writeHead(404, base).end(); return; }
@@ -124,7 +129,7 @@ export function startHub(o: HubOptions): Promise<Hub> {
       ws.on('message', async d => { const m = JSON.parse(String(d)); if (m.t === 'hello') { agents.set(id, String(m.name).slice(0, 60)); tellAgents(); } else if (m.t === 'call') { const result = await call(agents.get(id) ?? 'Agent', m.tool, m.args ?? {}); if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'result', id: m.id, result })); } });
       ws.on('close', () => { agents.delete(id); tellAgents(); }); return;
     }
-    const me = { ws, seen: Date.now(), project: 'Untitled' }; editors.push(me);
+    const me = { ws, seen: Date.now(), project: 'Untitled', origin: req.headers.origin }; editors.push(me);
     send(ws, { t: 'welcome', version: VERSION, providers: providers(), command: [...o.cli, 'mcp'] }); tellAgents();
     ws.on('message', d => {
       const m = JSON.parse(String(d)) as FromEditor;

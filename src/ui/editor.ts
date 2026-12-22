@@ -119,7 +119,7 @@ export class Editor {
     if (this.playing) this.replay();
     clearTimeout(this.saving); this.saving = setTimeout(() => void this.save(), 400); this.emit();
   }
-  async save() { clearTimeout(this.saving); if (!this.project.media.length && !this.length && !this.history.past.length) return; try { await store.saveProject(this.project); localStorage.setItem('reelwire.current', this.project.id); } catch (e) { this.toast(`Could not save: ${(e as Error).message}`, true); } }
+  async save() { clearTimeout(this.saving); if (!this.project.media.length && !this.length && !this.history.past.length) return; try { await store.saveProject(this.project); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', this.project.id); } catch (e) { this.toast(`Could not save: ${(e as Error).message}`, true); } }
   select(ids: string[], tab = false) { if (ids.join() !== this.selection.join()) this.commit(); this.selection = ids; if (ids.length && tab) this.side = 'adjust'; this.emit(); }
   toast(text: string, bad = false, action?: Toast['action']) { if (this.toasts.some(t => t.text === text)) return; const t = { id: ++this.n, text, bad, action }; this.toasts = [...this.toasts.slice(-3), t]; this.emit(); setTimeout(() => this.dismiss(t.id), bad || action ? 9000 : 5000); }
   dismiss(id: number) { this.toasts = this.toasts.filter(t => t.id !== id); this.emit(); }
@@ -130,7 +130,7 @@ export class Editor {
     const mine = await new Promise<boolean>(ok => { if (!navigator.locks) return ok(true); void navigator.locks.request('reelwire', { ifAvailable: true }, l => { ok(!!l); return l ? new Promise(() => {}) : undefined; }); });
     // Holding any lock also stops the browser from freezing this tab while an agent works in it.
     if (!mine) { void navigator.locks.request(`reelwire-${Math.random()}`, () => new Promise(() => {})); this.toast('Reelwire is already open in another tab, so this one starts a new project.'); }
-    try { const id = mine && localStorage.getItem('reelwire.current'), s = id ? await store.loadProject(id) : undefined; if (s) await this.load(s.project); else void this.view.call('project', this.project, 0); } catch { void this.view.call('project', this.project, 0); }
+    try { const id = mine && (sessionStorage.getItem('reelwire.current') ?? localStorage.getItem('reelwire.current')), s = id ? await store.loadProject(id) : undefined; if (s) await this.load(s.project); else void this.view.call('project', this.project, 0); } catch { void this.view.call('project', this.project, 0); }
     this.loading = false; this.emit(); if (mine) void store.clearExports(); void navigator.storage?.persist?.().catch(() => {});
   }
   async load(p: Project) {
@@ -138,7 +138,7 @@ export class Editor {
     this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.setFrame(0);
     await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (f) this.give(m, f); else this.missing.add(m.id); }));
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
-    void this.view.call('project', p, 0); if (this.back) void this.back.call('project', p); localStorage.setItem('reelwire.current', p.id); this.emit();
+    void this.view.call('project', p, 0); if (this.back) void this.back.call('project', p); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit();
   }
   async create() { await this.save(); await this.load(emptyProject()); void store.sweepMedia([]); }
   private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }

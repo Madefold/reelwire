@@ -14,8 +14,11 @@ export function tokens(text: string): Tok[] {
 
 const scratch = new OffscreenCanvas(1, 1).getContext('2d')!;
 const cache = new Map<string, Raster>();
+/** Fonts that have arrived. Chrome keeps the substitute for good if a name is used too early, so each font has a private name that is only used once it is here. */
+const arrived = new Set<string>();
+export const privateName = (family: string) => `Reelwire ${family}`;
 
-function font(t: TextProps, px: number) { return `${t.italic ? 'italic ' : ''}${t.weight} ${px}px "${t.font}", "Noto Sans", "Noto Color Emoji", sans-serif`; }
+function font(t: TextProps, px: number) { return `${t.italic ? 'italic ' : ''}${t.weight} ${px}px "${arrived.has(t.font) ? privateName(t.font) : t.font}", "Noto Sans", "Noto Color Emoji", sans-serif`; }
 
 export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: number, quality = 1): Raster {
   const tx = clip.text!, unit = Math.min(W, H) * quality, px = Math.max(1, (tx.size / 100) * unit);
@@ -28,7 +31,7 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
     if (w >= 0) { const before = clip.words.slice(0, w).reduce((n, x) => n + x.text.replace(/\s/g, '').length, 0); let n = 0; active = toks.findIndex(k => { const hit = n >= before; n += k.text.length; return hit && !k.br; }); }
   }
   const total = [...content].length, shown = reveal >= 1 ? total : Math.floor(reveal * total);
-  const key = JSON.stringify([tx, clip.words ? active : 0, shown, W, H, quality]);
+  const key = JSON.stringify([arrived.has(tx.font), tx, clip.words ? active : 0, shown, W, H, quality]);
   const hit = cache.get(key); if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
 
   const g = scratch; g.font = font(tx, px); if ('letterSpacing' in g) g.letterSpacing = `${tx.letterSpacing * px}px`;
@@ -61,4 +64,4 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
   cache.set(key, r); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return r;
 }
-export function clearTextCache() { cache.clear(); }
+export function fontArrived(family: string) { arrived.add(family); }

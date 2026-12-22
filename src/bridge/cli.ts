@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, VERSION, openBrowser, startHub } from './hub.ts';
+import { PORT, VERSION, openBrowser, startHub, token } from './hub.ts';
 import { serveMcp } from './mcp.ts';
 
 const file = fileURLToPath(import.meta.url), web = resolve(join(dirname(file), '..', 'web')), cli = [process.execPath, file];
@@ -30,13 +30,18 @@ else if (cmd === 'start' || cmd === '--no-open') {
     if (!busy(e)) throw e;
     const other = await fetch(`${url}/health`).then(r => r.json() as Promise<{ app?: string; by?: string }>).catch(() => null);
     if (other?.app !== 'reelwire') { console.error(`Port ${PORT} is used by another program. Try: REELWIRE_PORT=${PORT + 1} reelwire`); process.exit(1); }
-    if (site) { console.error(`Reelwire is already running without ${site}. Stop that one first, then run this again.`); process.exit(1); }
-    if (!quiet) openBrowser(url);
-    if (other.by === 'app') console.log(`Reelwire is already running at ${url}`);
+    // The running copy lets the site in for as long as this window is open.
+    const share = (method: 'PUT' | 'DELETE') => fetch(`${url}/site?origin=${encodeURIComponent(site!)}`, { method, headers: { 'x-reelwire-token': token() } }).then(r => r.ok, () => false);
+    if (site) {
+      if (!(await share('PUT'))) { console.error('An older Reelwire is running. Close the Claude Code or Codex session that started it, then run this again.'); process.exit(1); }
+      const leave = () => void share('DELETE').finally(() => process.exit(0)); process.once('SIGINT', leave); process.once('SIGTERM', leave);
+    }
+    if (!quiet) openBrowser(page || url);
+    if (other.by === 'app' && !site) console.log(`Reelwire is already running at ${url}`);
     else {
-      // An agent session is serving the editor. When that session ends, this window takes over, so the editor stays up.
-      console.log(`Reelwire is running at ${url}\nAn agent session started it. This window keeps it running after that session ends. Press Ctrl+C to stop.`);
-      for (;;) { await new Promise(r => setTimeout(r, 250)); try { await serve(); break; } catch (x) { if (!busy(x)) throw x; } }
+      // Another process is serving the editor. When it ends, this window takes over, so the editor stays up.
+      console.log(site ? `${site} can now connect to Reelwire on this computer. Press Ctrl+C to end that.` : `Reelwire is running at ${url}\nAn agent session started it. This window keeps it running after that session ends. Press Ctrl+C to stop.`);
+      for (let i = 1; ; i++) { await new Promise(r => setTimeout(r, 250)); try { await serve(); break; } catch (x) { if (!busy(x)) throw x; if (site && i % 8 === 0) await share('PUT'); } }
     }
   }
 } else { console.log(HELP); if (!['help', '--help', '-h'].includes(cmd)) process.exit(1); }
