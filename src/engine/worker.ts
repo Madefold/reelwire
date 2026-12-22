@@ -118,7 +118,8 @@ const api = {
   /** Single frames of small projects, used to preview effects and transitions with the real thing. */
   thumbs: (list: { project: Project; frame: number }[], w: number, h: number) => inTurn(async () => {
     const r = quiet(), out: ImageBitmap[] = []; r.comp.resize(w, h);
-    for (const t of list) { try { await r.render(t.project, t.frame); } catch { /* leave the previous picture */ } out.push(await createImageBitmap(r.comp.canvas)); }
+    // In time order, because going back in a video means decoding from its last key frame again.
+    for (const i of list.map((_, i) => i).sort((a, b) => list[a].frame - list[b].frame)) { try { await r.render(list[i].project, list[i].frame); } catch { /* leave the previous picture */ } out[i] = await createImageBitmap(r.comp.canvas); }
     return out;
   }),
   still: (frame: number) => inTurn(async () => { const p = need(), r = quiet(); r.comp.resize(p.width, p.height); await r.render(p, frame); const c = new OffscreenCanvas(p.width, p.height); c.getContext('2d')!.drawImage(r.comp.canvas, 0, 0); return c.convertToBlob({ type: 'image/png' }); }),
