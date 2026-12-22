@@ -137,6 +137,7 @@ npm run check   # typecheck + unit tests + production build
 node e2e/verify.mjs                      # bridge security, editing, export
 node e2e/mcp.mjs                         # every agent tool
 node e2e/features.mjs talk.mp4           # mouse, keyboard and menus, on a video with speech
+node e2e/exports.mjs film.mp4            # exports whole videos and checks pictures, length and sound
 node e2e/hosted.mjs talk.mp4             # a first visit to a hosted copy; add an address to test a live one
 ```
 

@@ -1,3 +1,4 @@
+import { dither } from '../src/engine/dither.ts';
 import { describe, expect, it } from 'vitest';
 import { retime, cuesFromWords, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
 import { describeProject } from '../src/core/describe.ts';
@@ -106,4 +107,9 @@ it('inserts at an exact frame, preserving source speed, gaps and other tracks', 
   expect(q.tracks[1]).toEqual(p.tracks[1]);
   const gap = run(p, { op:'addClip', id:'gap', media:'v', track:'main', at:5, duration:2, insert:'exact' });
   expect(main(gap)).toEqual([['first',0,4,1],['gap',5,7,0],['next',8,10,0]]);
+});
+
+it('dither is too quiet to hear, repeatable, and leaves silence alone', () => {
+  const make = () => Float32Array.from({ length: 4000 }, (_, i) => (i < 1000 ? 0 : Math.sin(i / 9) * 0.5)), a = make(), b = make(), c = make(), plain = make();
+  dither(a, 7); dither(b, 7); dither(c, 8); expect(a).toEqual(b); expect(a).not.toEqual(c); expect(a.slice(0, 1000).every(v => v === 0)).toBe(true); expect(a.every((v, i) => Math.abs(v - plain[i]) <= 1.01 / 32768)).toBe(true);
 });
