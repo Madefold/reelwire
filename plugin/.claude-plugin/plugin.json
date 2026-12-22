@@ -1,0 +1,6 @@
+{
+  "name": "reelwire",
+  "version": "0.1.0",
+  "description": "Drive the open Reelwire browser video editor from Claude Code over MCP.",
+  "license": "MIT"
+}

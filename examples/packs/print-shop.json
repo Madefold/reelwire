@@ -1,0 +1,25 @@
+[
+  {
+    "kind": "effect", "id": "two-ink", "name": "Two-ink print", "description": "Turns the picture into dots of ink on paper.", "author": "Reelwire examples",
+    "params": [
+      { "name": "dots", "type": "number", "default": 110, "min": 30, "max": 240, "step": 1 },
+      { "name": "ink", "type": "color", "default": "#1f3a5f" },
+      { "name": "paper", "type": "color", "default": "#f3e6cf" }
+    ],
+    "glsl": "vec4 effect(vec2 uv){\n  float a = 0.5;\n  mat2 turn = mat2(cos(a), -sin(a), sin(a), cos(a));\n  vec2 grid = turn * (uv * vec2(ratio, 1.0)) * dots;\n  vec2 cell = fract(grid) - 0.5;\n  vec4 c = src(uv);\n  float light = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));\n  float radius = sqrt(1.0 - light) * 0.72;\n  float w = fwidth(length(grid));\n  return vec4(mix(ink, paper, smoothstep(radius - w, radius + w, length(cell))), c.a);\n}"
+  },
+  {
+    "kind": "transition", "id": "blinds", "name": "Blinds", "description": "The new shot opens through slats.", "author": "Reelwire examples",
+    "params": [ { "name": "slats", "type": "number", "default": 9, "min": 2, "max": 30, "step": 1 } ],
+    "glsl": "vec4 transition(vec2 uv){\n  float slat = fract(uv.x * slats);\n  float delay = floor(uv.x * slats) / slats * 0.4;\n  float open = clamp((progress - delay) / 0.6, 0.0, 1.0);\n  return slat < open ? getToColor(uv) : getFromColor(uv);\n}"
+  },
+  {
+    "kind": "generator", "id": "graph-paper", "name": "Graph paper", "description": "A drifting ruled background for titles.", "author": "Reelwire examples",
+    "params": [
+      { "name": "paper", "type": "color", "default": "#eef1ea" },
+      { "name": "rule", "type": "color", "default": "#8fb3a7" },
+      { "name": "squares", "type": "number", "default": 14, "min": 4, "max": 40, "step": 1 }
+    ],
+    "glsl": "vec4 generate(vec2 uv){\n  vec2 p = uv * vec2(ratio, 1.0) * squares + time * 0.15;\n  vec2 d = abs(fract(p) - 0.5);\n  vec2 w = fwidth(p);\n  float line = max(smoothstep(0.5 - w.x * 1.5, 0.5, d.x), smoothstep(0.5 - w.y * 1.5, 0.5, d.y));\n  return vec4(mix(paper, rule, line), 1.0);\n}"
+  }
+]

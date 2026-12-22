@@ -1,0 +1,16 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile. */
+export async function start({ port = 4799, home, viewport = { width: 1440, height: 900 }, page = true } = {}) {
+  const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright'), dir = mkdtempSync(join(tmpdir(), 'reelwire-e2e-')), H = home ?? join(dir, 'home'), url = `http://localhost:${port}`;
+  const bridge = spawn(process.execPath, ['dist/bridge/cli.js', '--no-open'], { env: { ...process.env, REELWIRE_PORT: String(port), REELWIRE_HOME: H, REELWIRE_NO_OPEN: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(`${url}/health`)).ok) break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  if (!page) return { url, port, home: H, dir, bridge, close: async () => { bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
+  const ctx = await chromium.launchPersistentContext(join(dir, 'profile'), { channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl'], ignoreDefaultArgs: ['--disable-gpu'], viewport, acceptDownloads: true });
+  const p = ctx.pages()[0] ?? await ctx.newPage(), errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading);
+  return { url, port, home: H, dir, bridge, ctx, p, errors, close: async () => { await ctx.close(); bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
+}

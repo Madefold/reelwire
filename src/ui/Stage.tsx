@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from 'react';
+import { findClip, projectFrames } from '../core/types.ts';
+import type { Box } from '../engine/compositor.ts';
+import { IconButton, Select } from './controls.tsx';
+import { ed, timecode, useEd } from './editor.ts';
+import { Icon } from './icons.tsx';
+import { editText, loadSample, offerFill, pickFiles } from './actions.ts';
+
+const SIZES = [{ id: '16:9', name: '16:9 wide', w: 1920, h: 1080 }, { id: '9:16', name: '9:16 vertical', w: 1080, h: 1920 }, { id: '1:1', name: '1:1 square', w: 1080, h: 1080 }, { id: '4:5', name: '4:5 portrait', w: 1080, h: 1350 }, { id: '21:9', name: '21:9 cinema', w: 2560, h: 1080 }];
+
+export function Stage() {
+  const e = useEd(), p = e.project, wrap = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null), holder = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 });
+  const empty = !projectFrames(p) && !p.media.length;
+
+  useEffect(() => {
+    // The canvas is handed to the worker once and lives as long as the page.
+    const c = document.createElement('canvas'); c.setAttribute('aria-label', 'Video preview'); c.setAttribute('role', 'img'); holder.current!.append(c); void ed.view.attach(c.transferControlToOffscreen()); return () => c.remove();
+  }, []);
+  useEffect(() => {
+    const f = () => { const r = wrap.current!.getBoundingClientRect(), k = Math.min(r.width / p.width, r.height / p.height); setSize({ w: Math.max(2, Math.floor(p.width * k)), h: Math.max(2, Math.floor(p.height * k)) }); };
+    f(); const o = new ResizeObserver(f); o.observe(wrap.current!); return () => o.disconnect();
+  }, [p.width, p.height]);
+  useEffect(() => {
+    if (!size.w) return; const d = Math.min(devicePixelRatio || 1, p.width / size.w), even = (n: number) => Math.max(2, Math.round((n * d) / 2) * 2);
+    const t = setTimeout(() => void ed.view.call('resize', even(size.w), even(size.h)), 30); return () => clearTimeout(t);
+  }, [size.w, size.h, p.width]);
+
+  const ratio = SIZES.find(s => s.w * p.height === s.h * p.width)?.id ?? 'custom';
+  return (
+    <section className="stage" aria-label="Preview" ref={shell}>
+      <div className="canvas-wrap" ref={wrap}>
+        <div className="canvas" ref={holder} style={{ width: size.w, height: size.h, visibility: empty ? 'hidden' : 'visible' }}>{!empty && <Handles w={size.w} h={size.h} />}</div>
+        {empty && !e.loading && <Welcome />}
+      </div>
+      <div className="transport">
+        <Clock />
+        <div className="keys"><IconButton icon="start" label="Go to start" keys="Home" onClick={() => e.seek(0)} /><button type="button" className="play" aria-label={e.playing ? 'Pause' : 'Play'} title="Play or pause  (Space)" disabled={!e.length} onClick={() => e.toggle()}><Icon name={e.playing ? 'pause' : 'play'} size={18} /></button><IconButton icon="end" label="Go to end" keys="End" onClick={() => e.seek(e.length - 1)} /></div>
+        <div className="right">
+          <Select label="Canvas shape" value={ratio} options={[...SIZES.map(s => ({ id: s.id, name: s.name })), ...(ratio === 'custom' ? [{ id: 'custom', name: `${p.width} x ${p.height}` }] : [])]} onChange={v => { const s = SIZES.find(x => x.id === v); if (s && e.do([{ op: 'setProject', width: s.w, height: s.h }], `Change shape to ${s.id}`)) offerFill(); }} />
+          <IconButton icon="full" label="Full screen" keys="F" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current!.requestFullscreen(); }} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Clock() {
+  const e = useEd(), ref = useRef<HTMLSpanElement>(null), fps = e.project.fps;
+  useEffect(() => ed.onFrame(f => { if (ref.current) ref.current.textContent = timecode(f, fps); }), [fps]);
+  return <div className="clock"><span ref={ref} data-testid="time" /> <i>/ {timecode(e.length, fps)}</i></div>;
+}
+
+function Welcome() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="welcome">
+      <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Drop a video here</b><span>or click to choose files. They stay on your computer.</span></button>
+      <div className="or"><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
+    </div>
+  );
+}
+
+const inside = (b: Box, x: number, y: number, W: number, H: number) => { const a = (-b.r * Math.PI) / 180, dx = (x - b.x) * W, dy = (y - b.y) * H; return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= (b.w * W) / 2 + 4 && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= (b.h * H) / 2 + 4; };
+
+/** Select, move, scale and turn clips right on the picture. */
+function Handles({ w: W, h: H }: { w: number; h: number }) {
+  const e = useEd(), [boxes, setBoxes] = useState<Box[]>(ed.boxes), ref = useRef<HTMLDivElement>(null), [guide, setGuide] = useState({ x: false, y: false });
+  useEffect(() => ed.onBoxes(() => setBoxes(ed.boxes)), []);
+  const id = e.selection.length === 1 ? e.selection[0] : undefined, box = !e.playing && id ? boxes.findLast(b => b.id === id) : undefined, clip = id ? findClip(e.project, id)?.clip : undefined;
+  const at = (ev: { clientX: number; clientY: number }) => { const r = ref.current!.getBoundingClientRect(); return { x: (ev.clientX - r.left) / W, y: (ev.clientY - r.top) / H }; };
+
+  const drag = (ev: React.PointerEvent, move: (p: { x: number; y: number }, from: { x: number; y: number }, ev: PointerEvent) => void) => {
+    ev.stopPropagation(); ev.preventDefault(); const from = at(ev); let moved = false;
+    const m = (q: PointerEvent) => { const p = at(q); if (!moved && Math.hypot((p.x - from.x) * W, (p.y - from.y) * H) < 3) return; moved = true; move(p, from, q); };
+    const up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); setGuide({ x: false, y: false }); if (moved) ed.commit(); }, cancel = () => { ed.discard(); up(); };
+    addEventListener('pointermove', m); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+  };
+  const down = (ev: React.PointerEvent) => {
+    (document.activeElement as HTMLElement | null)?.blur(); if (ev.button || e.playing) { if (e.playing) e.pause(); return; } const p = at(ev), hit = boxes.filter(b => inside(b, p.x, p.y, W, H)).at(-1);
+    if (!hit) { ed.select([]); return; } const c = findClip(ed.project, hit.id)?.clip; if (!c) return; const was = ed.selection.includes(hit.id); if (!was) ed.select([hit.id], true);
+    // A full-frame shot only moves once it is selected, so a stray drag does not shift it.
+    if (!was && c.type !== 'text' && hit.w > 0.95) return; const ox = hit.x - 0.5, oy = hit.y - 0.5;
+    drag(ev, (q, from, k) => { let x = ox + q.x - from.x, y = oy + q.y - from.y; const sx = !k.altKey && Math.abs(x) < 7 / W, sy = !k.altKey && Math.abs(y) < 7 / H; if (sx) x = 0; if (sy) y = 0; setGuide({ x: sx, y: sy }); const r = (n: number) => Math.round(n * 10000) / 10000; ed.draft(ed.propOps(c, { x: r(x), y: r(y) }), 'Move on canvas'); });
+  };
+  const scale = (ev: React.PointerEvent) => { if (!clip || !box) return; const c = clip, b = box, base = b.w && clip.scale ? clip.scale : 1, cx = b.x, cy = b.y; drag(ev, (q, from) => { const d = (p: { x: number; y: number }) => Math.hypot((p.x - cx) * W, (p.y - cy) * H); ed.draft(ed.propOps(c, { scale: Math.round(Math.max(0.02, Math.min(20, (base * d(q)) / Math.max(1, d(from)))) * 1000) / 1000 }), 'Resize on canvas'); }); };
+  const turn = (ev: React.PointerEvent) => { if (!clip || !box) return; const c = clip, b = box; drag(ev, (q, _f, k) => { let a = (Math.atan2((q.y - b.y) * H, (q.x - b.x) * W) * 180) / Math.PI + 90; if (a > 180) a -= 360; const near = Math.round(a / 45) * 45; if (!k.altKey && Math.abs(a - near) < 4) a = near; ed.draft(ed.propOps(c, { rotation: Math.round(a * 10) / 10 }), 'Rotate on canvas'); }); };
+  return (
+    <div className="handles" ref={ref} onPointerDown={down} onDoubleClick={ev => { const q = at(ev), hit = boxes.findLast(b => inside(b, q.x, q.y, W, H) && findClip(ed.project, b.id)?.clip.type === 'text'); if (hit) { ed.select([hit.id], true); editText(); } }} data-testid="handles">
+      {guide.x && <i className="guide gx" />}{guide.y && <i className="guide gy" />}
+      {box && clip && clip.type !== 'generator' && clip.type !== 'adjustment' && <div className="box" style={{ left: box.x * W, top: box.y * H, width: box.w * W, height: box.h * H, transform: `translate(-50%,-50%) rotate(${box.r}deg)` }}>{['tl', 'tr', 'bl', 'br'].map(k => <b key={k} className={k} onPointerDown={scale} />)}<em onPointerDown={turn} title="Rotate" /></div>}
+    </div>
+  );
+}
