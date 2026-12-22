@@ -62,6 +62,12 @@ const api = {
   async go(wall: number, frame: number) { playing = { wall, frame }; last = -1; stats.drawn = stats.skipped = stats.ms = 0; tick(); },
   async stop() { playing = null; mixer.reset(); },
   async stats() { return { ...stats, uploads: view?.comp.uploads ?? 0 }; },
+  // Audition an alternate edit without changing the preview or the export project.
+  audition: (p: Project, start: number, n: number) => inTurn(async () => {
+    const m = new Mixer(pool);
+    try { return await m.mix(p, start, n); }
+    finally { m.reset(); }
+  }),
   async mix(start: number, n: number) { return mixer.mix(need(), start, n); },
 
   async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'>> {

@@ -1,3 +1,4 @@
+import { Review } from './Review.tsx';
 import { sample } from '../core/evaluate.ts';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
@@ -9,11 +10,11 @@ import { ed, useEd, type SideTab } from './editor.ts';
 import { Icon } from './icons.tsx';
 
 export function Side() {
-  const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'history', name: 'History' }];
+  const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
   return (
     <aside className="side" aria-label="Details">
       <div className="tabs" role="tablist">{tabs.map(t => <button type="button" role="tab" key={t.id} aria-selected={e.side === t.id} onClick={() => e.set({ side: t.id })}>{t.name}{t.id === 'agent' && agent.run && <i className="busy" />}</button>)}</div>
-      <div className="side-body" role="tabpanel" key={e.side + (e.side === 'adjust' ? e.selection.join() : '')}>{e.side === 'adjust' ? <Adjust /> : e.side === 'agent' ? <Chat /> : <Past />}</div>
+      <div className="side-body" role="tabpanel" key={e.side + (e.side === 'adjust' ? e.selection.join() : '')}>{e.side === 'adjust' ? <Adjust /> : e.side === 'agent' ? <Chat /> : e.side === 'review' ? <Review /> : <Past />}</div>
       <Composer />
     </aside>
   );

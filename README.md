@@ -6,6 +6,14 @@ No AI is built inside the editor. Your own agent connects over MCP, looks at rea
 
 **Try it now: https://mohitrai6236.github.io/reelwire/** (Chrome or Edge). Your videos stay on your device.
 
+## Review an edit before delivery
+
+Open **Review** in the right panel. **Find pauses** measures the mixed audio locally. Enter the desired final length in seconds, or leave it blank for the shortest proposed edit. Reelwire distributes the reduction across interior pauses, keeps breathing room on both sides and avoids text, transitions and clip boundaries. If there is too little quiet time, the panel shows the closest achievable runtime.
+
+Click a timestamp to inspect the original, or pause playback and use **Hear** to audition the edited join without changing the timeline. Uncheck any pauses you want to keep. Applying the proposal cuts **all tracks**, including music and overlays, in one undo step. Quiet audio can still contain important action. Continuous music can mask pauses.
+
+**Timeline checks** flags gaps and very short shots on the main track. With captions, it also links repeated lines for comparison and estimates reading speed. **Extend rushed captions** only lengthens lines that have enough room before the next caption and the project end. Review any intentional repeats and stylized cuts yourself.
+
 ## Animate a mask or mosaic
 
 1. Select a visual clip, open **Effects**, and choose **Shape mask** to reveal a layer underneath or **Spot mosaic** to pixelate a region.

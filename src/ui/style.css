@@ -100,3 +100,23 @@ dialog { margin: auto; padding: 0; border: 1px solid var(--edge); border-radius:
 @media (max-width: 1080px) { .app { grid-template-columns: 250px minmax(0, 1fr) 256px; } .field > label { width: 62px; } .brand { font-size: 0; gap: 0; margin-right: 2px; } }
 @media (max-width: 760px) { .app { grid-template: 46px minmax(180px, 38vh) minmax(0, 1fr) 0 var(--tl) / 1fr 1fr; grid-template-areas: 'top top' 'stage stage' 'lib side' 'div div' 'tl tl'; --tl: 210px !important; } .library { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .library nav { flex-direction: row; overflow-x: auto; border: 0; } .library nav button { padding: 5px 6px; } .status { font-size: 0; padding: 0 8px; } .media-grid, .tiles, .styles { grid-template-columns: 1fr; } .project { min-width: 0; flex: 0 1 auto; } .project > input { min-width: 0; flex: 0 1 auto; width: 100%; text-overflow: ellipsis; } .top .btn, .top .status, .top .brand { flex: none; } .tl-bar { overflow-x: auto; scrollbar-width: none; } .tl-bar > * { flex: none; } .tool { white-space: nowrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01s !important; } }
+
+/* Review */
+.side .tabs { justify-content: space-between; overflow-x: auto; }
+.side .tabs button { padding-inline: 6px; white-space: nowrap; }
+.review { padding: 4px 2px 18px; font-variant-numeric: tabular-nums; }
+.review hr { margin: 18px 0; }
+.review label, .pauses > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0; }
+.review input, .review select { accent-color: var(--you); }
+.review input[type=number], .review select { background: var(--raise); border: 1px solid var(--edge); border-radius: 5px; width: 90px; padding: 5px; }
+.runtime { background: var(--raise); padding: 11px; color: var(--dim); border-radius: 7px; }
+.runtime strong { color: var(--ink); font-size: 15px; }
+.cutmap { position: relative; overflow: hidden; background: var(--faint); height: 8px; border-radius: 2px; margin: 9px 0; }
+.cutmap i { position: absolute; height: 100%; min-width: 1px; background: var(--you); }
+.pauses { max-height: 150px; overflow: auto; padding: 0 6px; }
+.pauses span { margin-left: auto; }
+.review article { border-top: 1px solid var(--edge); margin-top: 10px; padding-top: 9px; }
+.review article button:first-child { width: 100%; text-align: left; font-weight: 600; }
+.review article button:hover { color: var(--them); }
+.review article span { float: right; color: var(--them); font-weight: 450; }
+.review article p { margin: 4px 0; color: var(--dim); overflow-wrap: anywhere; }

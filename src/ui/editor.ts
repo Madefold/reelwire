@@ -24,7 +24,7 @@ const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
 export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; cancel?: () => void }
-export type SideTab = 'adjust' | 'agent' | 'history';
+export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'text' | 'transitions' | 'effects' | 'captions';
 export type Dialog = 'export' | 'connect' | 'keys' | null;
 
