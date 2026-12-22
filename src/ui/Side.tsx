@@ -1,3 +1,4 @@
+import { sample } from '../core/evaluate.ts';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
 import type { ClipSettings, Op } from '../core/ops.ts';
@@ -51,12 +52,40 @@ function Adjust() {
 
 /** An animatable value. The diamond adds or removes a keyframe at the playhead. */
 function Prop({ c, ids, name, label, ...r }: { c: Clip; ids: string[]; name: 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume'; label: string; min: number; max: number; step?: number; scale?: number; unit?: string; reset?: number }) {
-  const [frame, setFrame] = useState(ed.frame), keys = c.keyframes[name]; useEffect(() => (keys?.length ? ed.onFrame(setFrame) : undefined), [!!keys?.length]);
-  const fps = ed.project.fps, t = (frame - c.start) / fps, here = keys?.find(k => Math.abs(k.t - t) < 0.6 / fps), value = keys?.length ? sampleAt(keys, t) : c[name];
-  const toggle = () => { const now = Math.max(0, Math.round(((ed.frame - c.start) / fps) * 1000) / 1000), hit = keys?.find(k => Math.abs(k.t - now) < 0.6 / fps); if (ed.frame < c.start || ed.frame >= clipEnd(c)) { ed.toast('Move the orange line over the clip to add a keyframe.'); return; } ed.do([{ op: 'setKeyframes', clip: c.id, prop: name, keys: hit ? keys!.filter(k => k !== hit) : [...(keys ?? []), { t: now, v: value, ease: 'inOut' }] }], hit ? 'Remove keyframe' : 'Add keyframe'); };
-  return <Slider label={label} value={value} {...r} onDraft={v => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ids, set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`)} onCommit={commit} extra={ids.length === 1 && <button type="button" className={`kf ${here ? 'on' : keys?.length ? 'some' : ''}`} aria-label={here ? `Remove ${label} keyframe` : `Add ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate: add a keyframe at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
+  const draft = (v: number) => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ids, set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`);
+  return <AnimatedSlider c={c} name={name} base={c[name]} label={label} draft={draft} single={ids.length === 1} {...r} />;
 }
-const sampleAt = (keys: { t: number; v: number }[], t: number) => { if (t <= keys[0].t) return keys[0].v; for (let i = 1; i < keys.length; i++) if (t <= keys[i].t) { const a = keys[i - 1], b = keys[i], x = (t - a.t) / (b.t - a.t || 1); return a.v + (b.v - a.v) * x * x * (3 - 2 * x); } return keys.at(-1)!.v; };
+
+type AnimatedProps = Omit<Parameters<typeof Slider>[0], 'onDraft' | 'onCommit' | 'value'> & {
+  c: Clip; name: string; base: number; draft: (v: number) => void; single: boolean;
+};
+
+function AnimatedSlider({ c, name, base, label, draft, single, ...r }: AnimatedProps) {
+  const [frame, setFrame] = useState(ed.frame), keys = c.keyframes[name] ?? [];
+  const animated = keys.length > 0;
+  useEffect(() => animated ? ed.onFrame(setFrame) : undefined, [animated]);
+  const fps = ed.project.fps, t = ((animated ? frame : ed.frame) - c.start) / fps;
+  const here = keys.find(k => Math.abs(k.t - t) < 0.5 / fps);
+  const inside = () => {
+    if (ed.frame >= c.start && ed.frame < clipEnd(c)) return true;
+    ed.toast('Move the orange line over the clip to edit a keyframe.');
+    return false;
+  };
+  const change = (v?: number): Op => {
+    const now = (ed.frame - c.start) / fps;
+    const hit = keys.find(k => Math.abs(k.t - now) < 0.5 / fps);
+    const next = keys.filter(k => k !== hit);
+    if (v !== undefined || !hit) next.push({ t: hit?.t ?? now, v: v ?? sample(keys, now, base), ease: hit ? hit.ease : 'inOut' });
+    return { op: 'setKeyframes', clip: c.id, prop: name, keys: next };
+  };
+  const toggle = () => { if (inside()) ed.do([change()], here ? 'Remove keyframe' : 'Add keyframe'); };
+  const adjust = (v: number) => {
+    if (!single || !animated) draft(v);
+    else if (inside()) ed.draft([change(v)], `Animate ${label.toLowerCase()}`);
+  };
+  return <Slider label={label} value={sample(keys, t, base)} {...r} onDraft={adjust} onCommit={commit} extra={single &&
+    <button type="button" className={`kf ${here ? 'on' : animated ? 'some' : ''}`} aria-label={`${here ? 'Remove' : 'Add'} ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
+}
 
 function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
   const t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text');
@@ -82,9 +111,16 @@ function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
 function Anim({ c, ids, k, label }: { c: Clip; ids: string[]; k: 'animIn' | 'animOut'; label: string }) {
   const a = c[k]; return <><Select label={label} value={a?.type ?? ''} options={[{ id: '', name: 'No animation' }, ...ANIMATIONS.filter(x => !x.textOnly || c.type === 'text').map(x => ({ id: x.id, name: x.name }))]} onChange={v => { if (setAll(ids, { [k]: v ? { type: v, duration: a?.duration ?? 0.5 } : null }, `${label} animation`) && v && k === 'animIn') { ed.seek(c.start); void ed.play(); setTimeout(() => { if (ed.playing) ed.pause(); }, 1100); } }} />{a && <Slider label="Length" value={a.duration} min={0.1} max={3} step={0.05} unit="s" onDraft={v => draftAll(ids, { [k]: { type: a.type, duration: v } }, `${label} animation`)} onCommit={commit} />}</>;
 }
-function Params({ defs, values, draft }: { defs: Param[]; values: Record<string, ParamValue>; draft: (v: Record<string, ParamValue>) => void }) {
+function Params({ defs, values, draft, effect }: { effect?: { clip: Clip; id: string }; defs: Param[]; values: Record<string, ParamValue>; draft: (v: Record<string, ParamValue>) => void }) {
   const nice = (s: string) => s[0].toUpperCase() + s.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return <>{defs.map(q => { const v = values[q.name] ?? q.default; return q.type === 'color' ? <Color key={q.name} label={nice(q.name)} value={String(v)} onDraft={x => draft({ [q.name]: x })} onCommit={commit} /> : q.type === 'bool' ? <div className="field" key={q.name}><label>{nice(q.name)}</label><Toggle label={nice(q.name)} on={!!v} onChange={x => { draft({ [q.name]: x }); commit(); }} /></div> : <Slider key={q.name} label={nice(q.name)} value={Number(v)} min={q.min ?? 0} max={q.max ?? 1} step={q.step ?? 0.01} reset={Number(q.default)} onDraft={x => draft({ [q.name]: x })} onCommit={commit} />; })}</>;
+  return <>{defs.map(q => { const v = values[q.name] ?? q.default; if (q.type === 'color') return <Color key={q.name} label={nice(q.name)} value={String(v)} onDraft={x => draft({ [q.name]: x })} onCommit={commit} />;
+    if (q.type === 'bool') return <div className="field" key={q.name}><label>{nice(q.name)}</label><Toggle label={nice(q.name)} on={!!v} onChange={x => { draft({ [q.name]: x }); commit(); }} /></div>;
+    const props = { label: nice(q.name), min: q.min ?? 0, max: q.max ?? 1, step: q.step ?? 0.01, digits: q.step && q.step < 0.01 ? 3 : undefined, reset: Number(q.default) };
+    const update = (x: number) => draft({ [q.name]: x });
+    return effect
+      ? <AnimatedSlider key={q.name} {...props} c={effect.clip} name={`${effect.id}.${q.name}`} base={Number(v)} single draft={update} />
+      : <Slider key={q.name} {...props} value={Number(v)} onDraft={update} onCommit={commit} />;
+  })}</>;
 }
 function Transition({ c }: { c: Clip }) {
   const e = useEd(), t = findClip(e.project, c.id)!.track, i = t.clips.findIndex(x => x.id === c.id); if (i < 1 || c.start - clipEnd(t.clips[i - 1]) > 1 || t.id === 'captions') return null; const x = c.transition;
@@ -95,7 +131,7 @@ function Effects({ c, ids }: { c: Clip; ids: string[] }) {
   const e = useEd();
   return <Section title="Effects" extra={<button type="button" className="link" onClick={() => e.set({ lib: 'effects' })}>Browse</button>}>
     {!c.effects.length && <p className="note">None yet. Pick one from the Effects tab on the left.</p>}
-    {c.effects.map(f => { const d = findShader(e.project, 'effect', f.type); return <div className={`fx ${f.enabled ? '' : 'off'}`} key={f.id}><header><Toggle label={`${d?.name ?? f.type} on`} on={f.enabled} onChange={v => ed.do([{ op: 'updateEffect', clip: c.id, effect: f.id, enabled: v }], v ? 'Turn effect on' : 'Turn effect off')} /><b>{d?.name ?? f.type}</b><IconButton icon="close" label={`Remove ${d?.name ?? f.type}`} onClick={() => ed.do([{ op: 'removeEffect', clip: c.id, effect: f.id }], 'Remove effect')} /></header>{f.enabled && <Params defs={d?.params ?? []} values={f.params} draft={v => ed.draft([{ op: 'updateEffect', clip: c.id, effect: f.id, params: v }], `Adjust ${d?.name.toLowerCase() ?? 'effect'}`)} />}</div>; })}
+    {c.effects.map(f => { const d = findShader(e.project, 'effect', f.type); return <div className={`fx ${f.enabled ? '' : 'off'}`} key={f.id}><header><Toggle label={`${d?.name ?? f.type} on`} on={f.enabled} onChange={v => ed.do([{ op: 'updateEffect', clip: c.id, effect: f.id, enabled: v }], v ? 'Turn effect on' : 'Turn effect off')} /><b>{d?.name ?? f.type}</b><IconButton icon="close" label={`Remove ${d?.name ?? f.type}`} onClick={() => ed.do([{ op: 'removeEffect', clip: c.id, effect: f.id }], 'Remove effect')} /></header>{f.enabled && <Params defs={d?.params ?? []} values={f.params} effect={ids.length === 1 ? { clip: c, id: f.id } : undefined} draft={v => ed.draft([{ op: 'updateEffect', clip: c.id, effect: f.id, params: v }], `Adjust ${d?.name.toLowerCase() ?? 'effect'}`)} />}</div>; })}
     {ids.length > 1 && c.effects.length > 0 && <p className="note">Showing effects of the first selected clip.</p>}
   </Section>;
 }

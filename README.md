@@ -6,6 +6,14 @@ No AI is built inside the editor. Your own agent connects over MCP, looks at rea
 
 **Try it now: https://mohitrai6236.github.io/reelwire/** (Chrome or Edge). Your videos stay on your device.
 
+## Animate a mask or mosaic
+
+1. Select a visual clip, open **Effects**, and choose **Shape mask** to reveal a layer underneath or **Spot mosaic** to pixelate a region.
+2. In **Adjust → Effects**, set the radii, angle and feather. Turn on **Rectangle** for straight sides.
+3. Move the playhead over the clip. Click the diamonds next to **Centre x** and **Centre y**, move forward, then change the two values. Reelwire animates between positions. Add more points to follow a subject manually.
+
+Every numeric effect control supports keyframes, including the intensity of **Split tone** and **Lens split**. For a cut between adjacent clips, try **Light leak**, **Spin zoom** or **Staggered strips** under **Transitions**.
+
 ## Quick start
 
 The website is enough for editing by hand. To edit with Claude Code or Codex, run Reelwire on your computer. That needs Node.js 20 or newer and Chrome or Edge.

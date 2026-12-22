@@ -14,6 +14,18 @@ export const FONTS_LIST: readonly string[] = FONTS;
 const n = (name: string, def: number, min: number, max: number, step = 0.01): Param => ({ name, type: 'number', default: def, min, max, step });
 const c = (name: string, def: string): Param => ({ name, type: 'color', default: def });
 
+// Region dimensions use the shorter edge so equal radii stay circular in portrait and landscape.
+const region = (): Param[] => [n('centreX',.5,0,1), n('centreY',.5,0,1), n('radiusX',.32,.01,2), n('radiusY',.32,.01,2), n('angle',0,-180,180,1), n('feather',.08,0,1)];
+const regionShader = `
+float coverage(vec2 uv,float rect){
+  vec2 p=(uv-vec2(centreX,1.-centreY))*resolution/min(resolution.x,resolution.y);
+  float a=radians(angle);
+  p=abs(mat2(cos(a),sin(a),-sin(a),cos(a))*p)/vec2(radiusX,radiusY);
+  float d=mix(length(p),max(p.x,p.y),rect);
+  float w=max(feather*.5,fwidth(d)*.5+.00001);
+  return 1.-smoothstep(1.-w,1.+w,d);
+}`;
+
 const effects: ShaderDef[] = [
   { id: 'color', kind: 'effect', name: 'Colour', description: 'Exposure, contrast, saturation, warmth and tint.',
     params: [n('exposure', 0, -2, 2), n('contrast', 1, 0, 2), n('saturation', 1, 0, 2), n('warmth', 0, -1, 1), n('tint', 0, -1, 1)],
@@ -42,6 +54,32 @@ const effects: ShaderDef[] = [
     glsl: `vec4 effect(vec2 uv){return src(vec2(mix(uv.x,1.-uv.x,horizontal),mix(uv.y,1.-uv.y,vertical)));}` },
   { id: 'shake', kind: 'effect', name: 'Camera shake', description: 'Handheld wobble, zoomed in slightly to hide the edges.', params: [n('amount', 0.3, 0, 1), n('speed', 6, 1, 20, 0.5)],
     glsl: `vec4 effect(vec2 uv){float t=time*speed;vec2 o=vec2(sin(t*1.1)+sin(t*2.3+1.)*.6,cos(t*1.4)+sin(t*2.9+2.)*.6)*.012*amount;return src((uv-.5)*(1.-.05*amount)+.5+o);}` },
+  { id: 'shapeMask', kind: 'effect', name: 'Shape mask', description: 'Reveal a circle or rectangle. Animate its centre or invert the cutout.',
+    params: [...region(), { name: 'rectangle', type: 'bool', default: false }, { name: 'invert', type: 'bool', default: false }],
+    glsl: regionShader + `vec4 effect(vec2 uv){
+      vec4 col=src(uv); float m=coverage(uv,rectangle);
+      col.a*=mix(m,1.-m,invert); return col;
+    }` },
+  { id: 'spotMosaic', kind: 'effect', name: 'Spot mosaic', description: 'Pixelate a movable region. Use keyframes to follow motion.',
+    params: [...region(), n('blockSize', .035, .005, .15, .005), { name: 'rectangle', type: 'bool', default: false }],
+    glsl: regionShader + `vec4 effect(vec2 uv){
+      vec2 cell=blockSize*min(1.,ratio)/vec2(ratio,1.);
+      vec4 col=src(uv); vec4 tile=src((floor(uv/cell)+.5)*cell);
+      col.rgb=mix(col.rgb,tile.rgb,coverage(uv,rectangle)); return col;
+    }` },
+  { id: 'splitTone', kind: 'effect', name: 'Split tone', description: 'Tint shadows and highlights separately for a cinematic grade.',
+    params: [c('shadows','#156687'), c('highlights','#ffae62'), n('amount',.45,0,1), n('balance',.5,0,1)],
+    glsl: `vec4 effect(vec2 uv){
+      vec4 col=src(uv); vec3 l=vec3(.2126,.7152,.0722); float y=dot(col.rgb,l);
+      vec3 tint=mix(shadows,highlights,smoothstep(balance-.3,balance+.3,y));
+      col.rgb+=(tint-dot(tint,l))*amount*3.*y*(1.-y); return col;
+    }` },
+  { id: 'lensSplit', kind: 'effect', name: 'Lens split', description: 'Separate red and blue toward the edges of the lens.',
+    params: [n('amount',.3,-1,1),n('centreX',.5,0,1),n('centreY',.5,0,1)],
+    glsl: `vec4 effect(vec2 uv){
+      vec2 p=uv-vec2(centreX,1.-centreY); vec2 d=p*dot(p,p)*amount*.18;
+      vec4 col=src(uv); col.r=src(uv+d).r; col.b=src(uv-d).b; return col;
+    }` },
 ];
 
 const transitions: ShaderDef[] = [
@@ -60,6 +98,30 @@ const transitions: ShaderDef[] = [
     glsl: `vec4 transition(vec2 uv){float d=length((uv-.5)*vec2(ratio,1.));float r=progress*(length(vec2(ratio,1.))*.5+softness);return mix(getToColor(uv),getFromColor(uv),smoothstep(r-softness,r,d));}` },
   { id: 'glitchcut', kind: 'transition', name: 'Glitch cut', description: 'Digital tearing across the cut.', params: [],
     glsl: `float h(float x){return fract(sin(x*91.7)*43758.5);}vec4 transition(vec2 uv){float k=sin(progress*3.14159);float t=floor(progress*12.);float o=(h(floor(uv.y*24.)+t)-.5)*.3*k;vec2 p=vec2(fract(uv.x+o),uv.y);float s=.03*k;bool a=h(floor(uv.y*8.)+t*2.)>progress;vec4 c=a?getFromColor(p):getToColor(p);vec2 q=vec2(fract(p.x+s),p.y);c.r=(a?getFromColor(q):getToColor(q)).r;return c;}` },
+  { id: 'lightLeak', kind: 'transition', name: 'Light leak', description: 'A warm flare sweeps through the cut.',
+    params: [c('tint','#ff953c'),n('intensity',.85,0,2)],
+    glsl: `vec4 transition(vec2 uv){
+      float t=smoothstep(0.,1.,progress); float x=uv.x+.25*(uv.y-.5)-mix(-.5,1.5,t);
+      vec4 col=mix(getFromColor(uv),getToColor(uv),smoothstep(.2,.8,t));
+      col.rgb+=col.a*intensity*4.*t*(1.-t)*(tint*exp(-5.*x*x)+.5*exp(-55.*x*x)); return col;
+    }` },
+  { id: 'spinZoom', kind: 'transition', name: 'Spin zoom', description: 'Twist into the next shot with a fast punch in.',
+    params: [n('turn',60,-180,180,1),n('punch',.7,0,2)],
+    glsl: `vec4 transition(vec2 uv){
+      float t=smoothstep(0.,1.,progress); float k=4.*t*(1.-t);
+      vec2 aspect=vec2(ratio,1.); vec2 p=(uv-.5)*aspect/(1.+punch*k);
+      float a=radians(turn)*t; float b=a-radians(turn);
+      vec2 u=mat2(cos(a),sin(a),-sin(a),cos(a))*p/aspect+.5;
+      vec2 v2=mat2(cos(b),sin(b),-sin(b),cos(b))*p/aspect+.5;
+      return mix(getFromColor(1.-abs(mod(u,2.)-1.)),getToColor(1.-abs(mod(v2,2.)-1.)),smoothstep(.3,.7,t));
+    }` },
+  { id: 'stagger', kind: 'transition', name: 'Staggered strips', description: 'Reveal the next shot in cascading vertical strips.',
+    params: [n('strips',8,2,24,1),n('delay',.45,0,.9)],
+    glsl: `vec4 transition(vec2 uv){
+      float i=min(strips-1.,floor(uv.x*strips))/(strips-1.);
+      float y=smoothstep(0.,1.,(progress-delay*i)/(1.-delay));
+      return mix(getFromColor(uv),getToColor(uv),smoothstep(-.01,.01,uv.y+1.02*y-1.01));
+    }` },
 ];
 
 const generators: ShaderDef[] = [
