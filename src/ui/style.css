@@ -21,7 +21,7 @@ hr { border: 0; border-top: 1px solid var(--edge); margin: 5px 0; }
 
 .app { display: grid; height: 100%; grid-template: 46px minmax(0, 1fr) 5px var(--tl) / 312px minmax(0, 1fr) 306px; grid-template-areas: 'top top top' 'lib stage side' 'div div div' 'tl tl tl'; }
 .top { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 13px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; margin-right: 12px; }
+.brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 17px; letter-spacing: -.045em; margin-right: 12px; }
 .project { display: flex; align-items: center; } .project > input { background: none; border: 0; border-radius: 4px; padding: 4px 6px; max-width: 300px; color: var(--dim); field-sizing: content; } .project > input:hover, .project > input:focus { background: var(--raise); color: var(--ink); }
 .ib { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 5px; color: var(--dim); flex: none; } .ib:hover:not(:disabled) { background: var(--hover); color: var(--ink); } .ib.on { color: var(--you); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 5px; background: var(--raise); font-weight: 550; white-space: nowrap; } .btn:hover:not(:disabled) { background: var(--hover); } .btn.wide { width: 100%; } .btn.small { height: 25px; padding: 0 9px; font-size: 12px; font-weight: 500; }

@@ -129,7 +129,7 @@ export class Editor {
     // One tab per project store. A second tab starts something new, so two tabs never overwrite each other.
     const mine = await new Promise<boolean>(ok => { if (!navigator.locks) return ok(true); void navigator.locks.request('reelwire', { ifAvailable: true }, l => { ok(!!l); return l ? new Promise(() => {}) : undefined; }); });
     // Holding any lock also stops the browser from freezing this tab while an agent works in it.
-    if (!mine) { void navigator.locks.request(`reelwire-${Math.random()}`, () => new Promise(() => {})); this.toast('Reelwire is already open in another tab, so this one starts a new project.'); }
+    if (!mine) { void navigator.locks.request(`reelwire-${Math.random()}`, () => new Promise(() => {})); this.toast('Kynelume is already open in another tab, so this one starts a new project.'); }
     try { const id = mine && (sessionStorage.getItem('reelwire.current') ?? localStorage.getItem('reelwire.current')), s = id ? await store.loadProject(id) : undefined; if (s) await this.load(s.project); else void this.view.call('project', this.project, 0); } catch { void this.view.call('project', this.project, 0); }
     this.loading = false; this.emit(); if (mine) void store.clearExports(); void navigator.storage?.persist?.().catch(() => {});
   }
