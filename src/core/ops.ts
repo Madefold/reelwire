@@ -161,7 +161,7 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) if (s[k] !== undefined) c[k] = num(s[k], k, ...LIMITS[k]);
   if (s.fadeIn !== undefined) c.fadeIn = num(s.fadeIn, 'fadeIn', 0, 60);
   if (s.fadeOut !== undefined) c.fadeOut = num(s.fadeOut, 'fadeOut', 0, 60);
-  if (s.fit !== undefined) c.fit = oneOf(s.fit, 'fit', ['contain', 'cover', 'none']);
+  if (s.fit !== undefined) c.fit = oneOf(s.fit, 'fit', ['contain', 'cover', 'blur', 'none']);
   if (s.blend !== undefined) c.blend = oneOf(s.blend, 'blend', ['normal', 'add', 'multiply', 'screen']);
   if (s.media !== undefined || s.in !== undefined) {
     const m = p.media.find(x => x.id === (s.media ?? c.mediaId)) ?? fail(s.media === undefined ? `"${c.id}" is a ${c.type} clip and has no file` : `No media "${s.media}". Imported: ${p.media.map(x => x.id).join(', ') || 'nothing yet'}`);

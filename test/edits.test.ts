@@ -110,6 +110,7 @@ describe('mistakes are pointed out', () => {
     ['an operation field that does not exist', { op: 'trimClip', clip: 'A', from: 1 }, /trimClip has no field "from".*start/],
     ['a text setting that does not exist', { op: 'updateClips', clips: ['T'], set: { text: { colour: '#fff000' } } }, /no setting "colour".*color/],
     ['a text setting of the wrong kind', { op: 'updateClips', clips: ['T'], set: { text: { lineHeight: 'big' } } }, /lineHeight must be a number/],
+    ['a way to fit that does not exist', { op: 'updateClips', clips: ['A'], set: { fit: 'stretch' } }, /fit must be contain, cover, blur or none/],
     ['an unknown alignment', { op: 'updateClips', clips: ['T'], set: { text: { align: 'middle' } } }, /align must be left, center or right/],
     ['no ranges', { op: 'cutRanges' }, /ranges/],
     ['no clips', { op: 'deleteClips' }, /at least one clip id/],

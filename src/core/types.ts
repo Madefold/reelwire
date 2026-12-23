@@ -22,7 +22,8 @@ export interface Media {
 }
 
 export type ClipType = 'video' | 'audio' | 'image' | 'text' | 'generator' | 'adjustment';
-export type Fit = 'contain' | 'cover' | 'none';
+/** `blur` shows the whole picture in front of a soft copy of itself that fills the frame. */
+export type Fit = 'contain' | 'cover' | 'blur' | 'none';
 export type Blend = 'normal' | 'add' | 'multiply' | 'screen';
 export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'back' | 'hold';
 

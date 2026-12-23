@@ -23,6 +23,8 @@ ${d.kind === 'transition' ? 'vec4 getFromColor(vec2 p){return texture(from_,vec2
 const TAIL = { effect: 'void main(){vec4 c=clamp(effect(vec2(v.x,1.-v.y)),0.,1.);_o=vec4(c.rgb*c.a,c.a);}', transition: 'void main(){_o=clamp(transition(vec2(v.x,1.-v.y)),0.,1.);}', generator: 'void main(){vec4 c=clamp(generate(vec2(v.x,1.-v.y)),0.,1.);_o=vec4(c.rgb*c.a,c.a);}' };
 
 export class ShaderError extends Error {}
+/** The soft copy behind a picture that does not fill the frame: how large it is, and what is done to it. */
+const SOFT = { side: 240, look: ([['blur', { amount: 1 }], ['color', { exposure: -0.4 }]] as const).map(([id, params]) => ({ def: findShader(null, 'effect', id)!, params })) };
 const rgb = (h: string): [number, number, number] => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
 
 /** Draws one frame with WebGL2. Knows nothing about time or files. */
@@ -117,10 +119,17 @@ export class Compositor {
       w = s.w * k; h = s.h * k; turn = (s.rotation ?? 0) / 90; tex = this.upload(c.id, s, w * L.scale);
     }
     const lp = this.program('layer', LAYER);
-    const draw = (t: Target | null, x: number, y: number, ww: number, hh: number, deg: number, op: number, bl: string, src: WebGLTexture, tn: number) => { gl.useProgram(lp.p); this.bind(lp, 'tex', src, 0); gl.uniform1f(this.u(lp, 'opacity'), op); gl.uniform1f(this.u(lp, 'turn'), tn); gl.uniform2f(this.u(lp, 'size'), ww, hh); this.blend(bl); this.quad(lp, t, x, y, ww, hh, deg); };
+    const raw = tex!, was = turn, draw = (t: Target | null, x: number, y: number, ww: number, hh: number, deg: number, op: number, bl: string, src: WebGLTexture, tn: number) => { gl.useProgram(lp.p); this.bind(lp, 'tex', src, 0); gl.uniform1f(this.u(lp, 'opacity'), op); gl.uniform1f(this.u(lp, 'turn'), tn); gl.uniform2f(this.u(lp, 'size'), ww, hh); this.blend(bl); this.quad(lp, t, x, y, ww, hh, deg); };
     if (L.effects.length) {
       const k = Math.min(c.scale || 1, Math.max(W, H) / Math.max(w, h, 1)) || 1, q = Math.min(2, Math.max(0.05, k));
       let t = this.target(w * q, h * q); draw(t, t.w / 2, t.h / 2, t.w, t.h, 0, 1, 'copy', tex, turn); t = this.effects(L, t); tex = t.tex; turn = 0;
+    }
+    if (c.fit === 'blur') {
+      // Made smaller in steps, because fine patterns would flicker otherwise.
+      const q = SOFT.side / Math.max(W, H), z = Math.max(W / w, H / h) * 1.03, big = Math.min(1, q * 4); let t = this.target(W * big, H * big);
+      for (const [src, tn] of tex === raw ? [[raw, was]] as const : [[raw, was], [tex, 0]] as const) draw(t, t.w / 2, t.h / 2, w * z * big, h * z * big, 0, 1, 'normal', src, tn);
+      while (t.h > H * q * 1.5) { const n = this.target(Math.max(t.w / 2, W * q), Math.max(t.h / 2, H * q)); draw(n, n.w / 2, n.h / 2, n.w, n.h, 0, 1, 'copy', t.tex, 0); t = n; }
+      t = this.effects({ ...L, effects: SOFT.look.map(e => ({ ...e, params: { ...e.params } })) }, t); draw(to, W / 2, H / 2, W, H, 0, L.opacity, blend, t.tex, 0);
     }
     this.boxes.push({ id: c.id, x: 0.5 + L.x, y: 0.5 + L.y, w: (w * L.scale) / W, h: (h * L.scale) / H, r: L.rotation });
     draw(to, (0.5 + L.x) * W, (0.5 + L.y) * H, w * L.scale, h * L.scale, L.rotation, L.opacity, blend, tex, turn);

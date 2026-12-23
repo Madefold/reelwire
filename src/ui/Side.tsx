@@ -44,7 +44,7 @@ function Adjust() {
       </Section>}
       {seen && c.type !== 'adjustment' && <Section title="Position">
         <Prop c={c} ids={ids} name="scale" label="Size" min={0.05} max={3} scale={100} unit="%" reset={1} /><Prop c={c} ids={ids} name="x" label="Across" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="y" label="Down" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="rotation" label="Turn" min={-180} max={180} step={1} unit="°" reset={0} /><Prop c={c} ids={ids} name="opacity" label="Opacity" min={0} max={1} scale={100} unit="%" reset={1} />
-        {all(x => x.type === 'video' || x.type === 'image') && <Select label="Fit" value={c.fit} options={[{ id: 'contain', name: 'Show all of it' }, { id: 'cover', name: 'Fill the frame' }, { id: 'none', name: 'Original size' }]} onChange={v => setAll(ids, { fit: v }, 'Change fit')} />}
+        {all(x => x.type === 'video' || x.type === 'image') && <Select label="Fit" value={c.fit} options={[{ id: 'contain', name: 'Show all of it' }, { id: 'blur', name: 'Blurred background' }, { id: 'cover', name: 'Fill the frame' }, { id: 'none', name: 'Original size' }]} onChange={v => setAll(ids, { fit: v }, 'Change fit')} />}
         <Select label="Blend" value={c.blend} options={[{ id: 'normal', name: 'Normal' }, { id: 'screen', name: 'Screen' }, { id: 'multiply', name: 'Multiply' }, { id: 'add', name: 'Add' }]} onChange={v => setAll(ids, { blend: v }, 'Change blend')} />
       </Section>}
       {seen && c.type !== 'adjustment' && <Section title="Animation"><Anim c={c} ids={ids} k="animIn" label="Arrive" /><Anim c={c} ids={ids} k="animOut" label="Leave" /></Section>}
