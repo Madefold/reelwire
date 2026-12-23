@@ -148,7 +148,7 @@ export const DEFAULT_TEXT: TextProps = {
   letterSpacing: 0, maxWidth: 0.86, highlight: null, spoken: 'color',
 };
 
-export const FONTS = ['Inter', 'Instrument Sans', 'Anton', 'Bebas Neue', 'Playfair Display', 'Caveat', 'Space Mono'] as const;
+export const FONTS = ['Inter', 'Poppins', 'Montserrat', 'Instrument Sans', 'Anton', 'Bebas Neue', 'Playfair Display', 'Caveat', 'Space Mono'] as const;
 
 let counter = 0;
 export function newId(prefix: string): string {

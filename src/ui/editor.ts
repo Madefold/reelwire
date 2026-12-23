@@ -1,11 +1,3 @@
-import anton from '@fontsource/anton/files/anton-latin-400-normal.woff2?url';
-import bebas from '@fontsource/bebas-neue/files/bebas-neue-latin-400-normal.woff2?url';
-import caveat from '@fontsource/caveat/files/caveat-latin-700-normal.woff2?url';
-import playfair from '@fontsource/playfair-display/files/playfair-display-latin-700-normal.woff2?url';
-import playfairItalic from '@fontsource/playfair-display/files/playfair-display-latin-700-italic.woff2?url';
-import mono from '@fontsource/space-mono/files/space-mono-latin-700-normal.woff2?url';
-import instrument from '@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2?url';
-import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { useSyncExternalStore } from 'react';
 import { History } from '../core/history.ts';
 import { applyOps, type Op, type OpError } from '../core/ops.ts';
@@ -13,13 +5,10 @@ import { clipEnd, emptyProject, findClip, projectFrames, type Clip, type Media, 
 import { Engine } from '../engine/client.ts';
 import type { Box } from '../engine/compositor.ts';
 import type { ExportOptions, ExportResult } from '../engine/export.ts';
+import { FONT_FILES } from './fonts.ts';
 import { addFiles, type Incoming, type Placing } from './importing.ts';
 import * as store from './storage.ts';
 
-export const FONT_FILES = [
-  { family: 'Inter', url: inter, weight: '100 900' }, { family: 'Instrument Sans', url: instrument, weight: '400 700' }, { family: 'Anton', url: anton }, { family: 'Bebas Neue', url: bebas }, { family: 'Caveat', url: caveat, weight: '700' },
-  { family: 'Playfair Display', url: playfair, weight: '700' }, { family: 'Playfair Display', url: playfairItalic, weight: '700', style: 'italic' }, { family: 'Space Mono', url: mono, weight: '700' },
-];
 const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href }));
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }

@@ -58,18 +58,30 @@ const need = () => { if (!project) throw new Error('No project is loaded'); retu
 let busy: Promise<unknown> = Promise.resolve();
 /** Exports, sheets and stills wait for the fonts. The live preview does not; it redraws when they arrive. */
 let fontsReady: Promise<unknown> = Promise.resolve();
+interface FontFile { family: string; url: string; weight?: string; style?: string; part: string; range: string }
+interface FontPart { family: string; part: string; files: FontFile[]; letters: RegExp; asked?: true }
+const parts = new Map<string, FontPart>();
+function loadFont(p: FontPart) {
+  p.asked = true; const all = Promise.allSettled(p.files.map(f => new FontFace(privateName(p.family, p.part), `url(${f.url})`, { weight: f.weight, style: f.style, unicodeRange: f.range }).load())).then(faces => {
+    const ok = faces.flatMap(f => (f.status === 'fulfilled' ? [f.value] : [])); if (!ok.length) return; // a system font stands in
+    for (const f of ok) (self as unknown as { fonts: FontFaceSet }).fonts.add(f); fontArrived(p.family, p.part); if (view && last >= 0 && !playing) { wanted = last; void pump(); }
+  });
+  fontsReady = Promise.all([fontsReady, all]);
+}
+/** Loads the other alphabets of a font as soon as a text uses them. */
+function otherLetters(p: Project) {
+  const open = [...parts.values()].filter(x => !x.asked); if (!open.length) return; const texts = new Map<string, string>();
+  for (const t of p.tracks) for (const c of t.clips) if (c.text) texts.set(c.text.font, (texts.get(c.text.font) ?? '') + (c.text.uppercase ? c.text.content + c.text.content.toUpperCase() : c.text.content));
+  for (const x of open) if (x.letters.test(texts.get(x.family) ?? '')) loadFont(x);
+}
 const inTurn = <T>(fn: () => Promise<T>): Promise<T> => { const r = busy.then(() => fontsReady).then(fn, fn); busy = r.catch(() => {}); return r; };
 const cancels = new Map<number, { cancelled: boolean }>();
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 
 const api = {
-  async fonts(list: { family: string; url: string; weight?: string; style?: string }[]) {
-    const add = (self as unknown as { fonts: FontFaceSet }).fonts;
-    await (fontsReady = Promise.all([...new Set(list.map(f => f.family))].map(async family => {
-      const faces = await Promise.allSettled(list.filter(f => f.family === family).map(f => new FontFace(privateName(family), `url(${f.url})`, { weight: f.weight, style: f.style }).load()));
-      const ok = faces.flatMap(f => (f.status === 'fulfilled' ? [f.value] : [])); if (!ok.length) return; // a system font stands in
-      for (const f of ok) add.add(f); fontArrived(family); if (view && last >= 0 && !playing) { wanted = last; void pump(); }
-    })));
+  async fonts(list: FontFile[]) {
+    for (const f of list) { const id = `${f.family} ${f.part}`, part = parts.get(id); if (part) part.files.push(f); else parts.set(id, { family: f.family, part: f.part, files: [f], letters: new RegExp(`[${f.range.replace(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?,?/gi, (_, a: string, b?: string) => `\\u{${a}}${b ? `-\\u{${b}}` : ''}`)}]`, 'u') }); }
+    for (const p of parts.values()) if (p.part === 'latin') loadFont(p); if (project) otherLetters(project); await fontsReady;
   },
   async attach(canvas: OffscreenCanvas) {
     view = new Renderer(canvas, pool);
@@ -80,7 +92,7 @@ const api = {
   /** For tests: what a crashing graphics driver looks like from here. */
   async crash(ms: number) { const x = view?.comp.gl.getExtension('WEBGL_lose_context'); x?.loseContext(); await new Promise(r => setTimeout(r, ms)); x?.restoreContext(); },
   async resize(w: number, h: number) { view?.comp.resize(w, h); wanted ??= Math.max(0, last); void pump(); },
-  async project(p: Project, frame?: number) { project = p; if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
+  async project(p: Project, frame?: number) { project = p; otherLetters(p); if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
   async file(id: string, f: Blob | null) { if (f) pool.set(id, f); else pool.drop(id); if (!playing && last >= 0) { wanted = last; void pump(); } },
   async seek(frame: number) { ask(frame); },
   async prepare(frame: number) { const p = need(); view?.prime(p, frame - 1, p.fps); if (view) for (const it of evaluate(p, frame)) void it; },
