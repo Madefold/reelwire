@@ -21,7 +21,7 @@ export const isCaption = (c: Clip, track: string) => c.type === 'text' && (track
 export const titleOf = (text: string) => text.split('\n')[0].slice(0, 40) || 'Text';
 const middle = (w: Word) => (w.start + w.end) / 2;
 /** The words of a caption with their times. Imported captions have none, so each word gets a share that fits its length. */
-const wordsOf = (p: Project, c: Clip) => (c.words?.length ? c.words : spread(c.text!.content, c.duration / p.fps));
+export const wordsOf = (p: Project, c: Clip) => (c.words?.length ? c.words : spread(c.text!.content, c.duration / p.fps));
 
 /** Leaves a caption only some of its words. `move` turns old times into new ones. */
 function say(p: Project, part: Clip, c: Clip, words: Word[], keep: boolean[], move: (t: number) => number): Clip {

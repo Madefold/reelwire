@@ -1,4 +1,4 @@
-import { retime, swapWord } from './captions.ts';
+import { joinWords, retime, swapWord } from './captions.ts';
 import type { Op } from './ops.ts';
 import { clipEnd, type Clip, type Project, type Word } from './types.ts';
 
@@ -161,6 +161,17 @@ export function correct(p: Project, at: number, text: string): Op[] {
   const w = said(p)[at], words = p.media.find(m => m.id === w?.media)?.words; if (!w || !words || words[w.i].text === text.trim()) return [];
   const ops: Op[] = [{ op: 'updateMedia', media: w.media, set: { words: [...words.slice(0, w.i), ...retime([words[w.i]], text.trim()), ...words.slice(w.i + 1)] } }];
   for (const c of p.tracks.find(t => t.id === 'captions')?.clips ?? []) { const i = c.words?.findIndex(x => Math.abs(c.start / p.fps + x.start - w.start) < 0.15 && plain(x.text) === plain(w.text)) ?? -1, content = i < 0 ? '' : swapWord(c.text!.content, c.words!.length, i, text.trim()); if (content) ops.push({ op: 'updateClips', clips: [c.id], set: { text: { content } } }); }
+  return ops;
+}
+
+/** A caption written differently. The same words change in the file, so that script and captions agree. A word that is only left out of the caption is still said. */
+export function writeCaption(p: Project, id: string, text: string): Op[] {
+  const c = p.tracks.flatMap(t => t.clips).find(x => x.id === id), ops: Op[] = [{ op: 'updateClips', clips: [id], set: { text: { content: text } } }]; if (!c?.words?.length) return ops;
+  const old = c.words, next = retime(old, text), least = Math.min(old.length, next.length), same = (x?: Word, y?: Word) => x?.text === y?.text; let a = 0, b = 0;
+  while (a < least && same(old[a], next[a])) a++; while (b < least - a && same(old.at(-1 - b), next.at(-1 - b))) b++;
+  if (a + b === next.length) return ops; if (a + b === old.length) { if (a) a--; else b--; }
+  const words = said(p), at = (w: Word) => words.find(x => Math.abs(x.start - c.start / p.fps - w.start) < 0.15 && plain(x.text) === plain(w.text)), from = at(old[a]), to = at(old[old.length - 1 - b]), all = p.media.find(m => m.id === from?.media)?.words;
+  if (from && to && all && from.clip === to.clip && to.i >= from.i) ops.push({ op: 'updateMedia', media: from.media, set: { words: [...all.slice(0, from.i), ...retime(all.slice(from.i, to.i + 1), joinWords(next.slice(a, next.length - b))), ...all.slice(to.i + 1)] } });
   return ops;
 }
 

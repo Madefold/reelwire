@@ -1,8 +1,8 @@
 import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
 import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
-import { ANIMATIONS, TEXT_STYLES, findShader } from './registry.ts';
-import { copyClip, halves, isCaption, slice, squeeze, titleOf } from './slice.ts';
+import { ANIMATIONS, TEXT_STYLES, findShader, type TextStyle } from './registry.ts';
+import { copyClip, halves, isCaption, slice, squeeze, titleOf, wordsOf } from './slice.ts';
 import {
   DEFAULT_TEXT, clipEnd, emptyProject, findClip, newId, projectFrames,
   type AnimInstance, type Blend, type Clip, type ClipType, type Ease, type Fit, type Media, type ParamValue, type Project, type ShaderDef, type ShaderKind, type TextProps, type Track, type Word,
@@ -41,6 +41,7 @@ export type Op =
   | { op: 'removeEffect'; clip: string; effect: string }
   | { op: 'setKeyframes'; clip: string; prop: string; keys: { t: number; v: number; ease?: Ease }[] }
   | { op: 'addCaptions'; cues?: Cue[]; words?: Word[]; srt?: string; style?: string; text?: Partial<TextProps>; replace?: boolean; maxWords?: number }
+  | { op: 'regroupCaptions'; maxWords: number }
   | { op: 'setProject'; name?: string; width?: number; height?: number; fps?: number; background?: string }
   | { op: 'addMedia'; media: Media }
   | { op: 'updateMedia'; media: string; set: Partial<Pick<Media, 'name' | 'words' | 'heard' | 'language'>> }
@@ -153,6 +154,8 @@ function addTrack(p: Project, kind: Track['kind'], id = newId(kind === 'audio' ?
 
 export function defaultParams(def: ShaderDef): Record<string, ParamValue> { return Object.fromEntries(def.params.map(q => [q.name, q.default])); }
 
+/** Where a style puts its text. The apps for vertical videos cover the lowest part of the picture with their own buttons. */
+const spot = (p: Project, s: TextStyle) => (s.words && p.height > p.width * 1.2 ? Math.min(s.y!, 0.22) : s.y!);
 function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   const c = { ...clip };
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) if (s[k] !== undefined) c[k] = num(s[k], k, ...LIMITS[k]);
@@ -180,7 +183,8 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
     const patch = typeof s.text === 'string' ? { content: s.text } : s.text ?? {}; checkText(patch);
     const base = style ? { ...DEFAULT_TEXT, content: c.text!.content, ...style.text } : c.text!;
     c.text = { ...base, ...patch };
-    if (style?.y !== undefined && s.y === undefined) c.y = style.y;
+    // Text that was moved by hand stays where it is.
+    if (style?.y !== undefined && s.y === undefined && (!c.y || TEXT_STYLES.some(x => x.y !== undefined && [x.y, spot(p, x)].includes(c.y)))) c.y = spot(p, style);
     if (patch.content !== undefined) { c.name = titleOf(patch.content); if (clip.words && patch.content !== clip.text?.content) { const w = retime(clip.words, patch.content); if (w.length) c.words = w; else delete c.words; } }
   }
   if (s.name !== undefined) c.name = String(s.name).slice(0, 200);
@@ -423,9 +427,9 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       return { ...c, keyframes: { ...rest, [o.prop]: keys } };
     }));
     case 'addCaptions': {
-      const cues = o.srt ? parseSrt(o.srt) : o.words ? cuesFromWords(o.words, o.maxWords) : o.cues ?? fail('addCaptions needs cues, words or srt');
-      if (!cues.length) fail('There are no captions in that input');
       const style = TEXT_STYLES.find(s => s.id === (o.style ?? 'caption')) ?? fail(`No text style "${o.style}". Available: ${TEXT_STYLES.map(x => x.id).join(', ')}`);
+      const cues = o.srt ? parseSrt(o.srt) : o.words ? cuesFromWords(o.words, num(o.maxWords ?? style.words ?? 5, 'maxWords', 1, 30)) : o.cues ?? fail('addCaptions needs cues, words or srt');
+      if (!cues.length) fail('There are no captions in that input');
       let q = p; const id = 'captions';
       if (!q.tracks.some(t => t.id === id)) [q] = addTrack(q, 'visual', id, 'Captions');
       else if (o.replace !== false) q = setTrack(q, id, []);
@@ -442,6 +446,15 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       }
       if (!created.length) fail('Every caption in that input is after the end of the video');
       return done(setTrack(q, id, clips));
+    }
+    case 'regroupCaptions': {
+      const t = p.tracks.find(x => x.id === 'captions'); if (!t?.clips.length) return fail('There are no captions yet. Make them with addCaptions.', 'There are no captions yet.');
+      const from = t.clips.flatMap(c => wordsOf(p, c).map(() => c)), words = t.clips.flatMap(c => wordsOf(p, c).map(w => ({ text: w.text, start: c.start / p.fps + w.start, end: c.start / p.fps + w.end }))), stop = clipEnd(t.clips.at(-1)!); let i = 0, last = 0;
+      const clips = cuesFromWords(words, num(o.maxWords, 'maxWords', 1, 30)).flatMap(cue => {
+        const like = from[i], start = Math.max(last, fr(p, cue.start)), end = Math.min(stop, Math.max(start + 1, fr(p, cue.end))); i += cue.words!.length; if (end <= start) return []; last = end;
+        return [{ ...copyClip(like), id: newId('cap'), name: titleOf(cue.text), start, duration: end - start, keyframes: {}, text: { ...like.text!, content: cue.text }, words: cue.words!.map(w => ({ text: w.text, start: w.start - start / p.fps, end: w.end - start / p.fps })) }];
+      });
+      created.push(...clips.map(c => c.id)); return done(setTrack(p, t.id, clips));
     }
     case 'setProject': {
       const q = { ...p };

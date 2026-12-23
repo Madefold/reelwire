@@ -1,4 +1,4 @@
-import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, listShaders } from './registry.ts';
+import { ANIMATIONS, CAPTION_STYLES, FONTS_LIST, TEXT_STYLES, listShaders } from './registry.ts';
 import { clipEnd, projectFrames, type Clip, type Project, type ShaderDef } from './types.ts';
 
 const s = (n: number) => `${Math.round(n * 1000) / 1000}`;
@@ -40,6 +40,6 @@ export function describeCatalog(p: Project): string {
     'EFFECTS (addEffect)', ...listShaders(p, 'effect').map(shader), '', 'TRANSITIONS (setTransition on the later clip)', ...listShaders(p, 'transition').map(shader), '',
     'GENERATORS (addClip type:"generator")', ...listShaders(p, 'generator').map(shader), '',
     `ANIMATIONS (animIn / animOut): ${ANIMATIONS.map(a => a.id + (a.textOnly ? ' (text only)' : '')).join(', ')}`,
-    `TEXT STYLES (textStyle): ${TEXT_STYLES.map(t => t.id).join(', ')}`, `FONTS: ${FONTS_LIST.join(', ')}`, 'EASES: linear, in, out, inOut, back, hold',
+    `TEXT STYLES (textStyle): ${TEXT_STYLES.filter(t => !t.words).map(t => t.id).join(', ')}`, `CAPTION STYLES (textStyle, or style in addCaptions): ${CAPTION_STYLES.map(t => `${t.id} (${t.words} word${t.words === 1 ? '' : 's'} at a time${t.text.highlight ? `, spoken word: ${t.text.spoken ?? 'color'}` : ''})`).join(', ')}`, `FONTS: ${FONTS_LIST.join(', ')}`, 'EASES: linear, in, out, inOut, back, hold',
   ].join('\n');
 }

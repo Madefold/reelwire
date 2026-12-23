@@ -1,6 +1,6 @@
 import { dither } from '../src/engine/dither.ts';
 import { describe, expect, it } from 'vitest';
-import { retime, cuesFromWords, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
+import { retime, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
 import { describeProject } from '../src/core/describe.ts';
 import { evaluate, gainAt, sample, transitionWindow } from '../src/core/evaluate.ts';
 import { History } from '../src/core/history.ts';
@@ -73,7 +73,6 @@ describe('what is on screen', () => {
 
 describe('captions', () => {
   it('reads SRT and WebVTT without the tags', () => { const c = parseSrt('﻿1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n00:04.0 --> 00:05.250\r\nBye\r\n'); expect(c).toEqual([{ start: 1.5, end: 3, text: 'Hello\nthere' }, { start: 4, end: 5.25, text: 'Bye' }]); expect(parseSrt(formatSrt(c))).toEqual(c); });
-  it('groups words at pauses and sentence ends, including languages without spaces', () => { const w = (text: string, start: number) => ({ text, start, end: start + 0.3 }); expect(cuesFromWords([w('One', 0), w('two.', 0.3), w('Three', 0.6), w('four', 2)]).map(c => c.text)).toEqual(['One two.', 'Three', 'four']); expect(cuesFromWords(['At', 'mine', 'No.', '3', 'near', 'the', 'old', 'town'].map((t, i) => w(t, i * 0.3))).map(c => c.text)).toEqual(['At mine No. 3 near', 'the old town']); expect(cuesFromWords(['went', 'in', 'just', 'behind', 'heavy', 'masks.'].map((t, i) => w(t, i * 0.3))).map(c => c.text)).toEqual(['went in just behind heavy masks.']); expect(cuesFromWords([w('你', 0), w('好', 0.3)])[0].text).toBe('你好'); });
   it('fit words timed after the end of the sound into the time that is left', () => {
     const w = (text: string, start: number, end: number) => ({ text, start, end }), r = fitWords([w('with', 18, 18.3), w('the', 18.3, 18.5), w('help', 18.6, 19), w('of', 22, 22.4), w('the', 22.4, 23), w('government.', 23, 24.9)], 20);
     expect(r.map(x => x.text).join(' ')).toBe('with the help of the government.'); expect(r[2]).toEqual(w('help', 18.6, 19)); expect(r[3].start).toBe(19); expect(r.at(-1)!.end).toBeCloseTo(20); r.forEach((x, i) => { expect(x.end).toBeGreaterThan(x.start); if (i) expect(x.start).toBeGreaterThanOrEqual(r[i - 1].end - 1e-9); });

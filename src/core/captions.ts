@@ -32,27 +32,47 @@ export function formatSrt(cues: Cue[]): string {
   return cues.map((c, i) => `${i + 1}\n${f(c.start)} --> ${f(c.end)}\n${c.text}\n`).join('\n');
 }
 
-const SMALL = /^(a|an|the|of|to|in|on|at|by|for|and|or|but|as|is|with|from|that|if|its|my|your|our|their)$/i, ABBR = /^(no|mr|mrs|ms|dr|st|vs|prof|sr|jr)\.$/i;
-/** Groups timed words into short cues, breaking at pauses, sentence ends and length. */
-export function cuesFromWords(words: Word[], maxWords = 5): Cue[] {
-  const cues: Cue[] = []; let cur: Word[] = [];
-  const flush = () => { if (cur.length) cues.push({ start: cur[0].start, end: cur.at(-1)!.end, text: joinWords(cur), words: cur }); cur = []; };
-  for (const w of words) {
-    const text = w.text.trim(); if (!text) continue;
-    const prev = cur.at(-1);
-    if (prev && (w.start - prev.end > 0.6 || (/[.!?。！？।]$/.test(prev.text) && !ABBR.test(prev.text)))) flush();
-    else if (prev && (cur.length >= maxWords || joinWords(cur).length + text.length > 34)) {
-      // "the", "of" and the like read better at the start of the next line than hanging at the end of this one.
-      const hang = cur.length > 2 && (SMALL.test(prev.text) || ABBR.test(prev.text)) ? cur.pop()! : null;
-      flush(); if (hang) cur.push(hang);
+const ABBR = /^(no|mr|mrs|ms|dr|st|vs|prof|sr|jr)\.$/i, SENTENCE = /[.!?。！？।…]["'”’)»]*$/, BREATH = /[,;:،、，؛]["'”’)»]*$|^[-–]+$/, list = (s: string) => new Set(s.split(' '));
+/** Words that belong to the one after them, so a caption should not end on them. */
+const LEANS = list("a an the of to in on at by for from with into and or but if as so that than is are was were be been am i we they he she my your our his her its their this these those no not very just more really how what where why who i'm we're you're it's don't can will would should could have has had un una uno el la los las lo le les l' de del della di da do dos das des du al au aux en em na no con com per por para pour y e et o ou que qui che mi tu su se sa ses mon ma mes ton ta ce cette ces je il elle on nous vous un' der die das dem den ein eine einen einem im zu zum zur mit und oder aber dass ich wir sie er es auf von für ki aur ya jo agar lekin toh kya bahut ek और या जो अगर लेकिन बहुत एक कि इस उस ये वो यह वह");
+/** Words that belong to the one before them, so a caption should not start with them. */
+const CLINGS = list('karo karna karen karke kare ka ke ko mein par hai hain tha thi hoon hun hoga hogi honge bhi hi wala wali wale raha rahi rahe sakte sakta sakti का के की को में से पर ने है हैं था थी थे हूँ हूं हो भी ही वाला वाली वाले रहा रही रहे सकते सकता सकती は が を に で と も の へ や か ね よ です ます');
+/** "Show you" and "tell me" stay together. */
+const GIVES = list('show tell give let help thank teach ask want make see get love'), WHOM = list('you me him her us them it');
+/** A new thought often starts here. */
+const STARTS = list('and but because so when where how what why who if then while after before with to for or which until about y pero porque cuando como para si et mais parce quand comment pour si und aber weil wenn wie um e ma perché quando come per mas porque quando como para aur lekin kyunki jab kaise toh phir और लेकिन क्योंकि जब कैसे तो फिर');
+const WIDE = /[\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uff60]/g, wide = (s: string) => s.length + (s.match(WIDE)?.length ?? 0), core = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu, '').replace(/’/g, "'");
+/** Words between longer pauses never share a caption. */
+const PAUSE = 0.6;
+/** Groups timed words into short captions. Of all the ways to divide what is said, it takes the one that reads best: lines of about the same length that end where a thought ends. */
+export function cuesFromWords(input: Word[], maxWords = 5): Cue[] {
+  const words = input.map(w => ({ ...w, text: w.text.trim() })).filter(w => w.text), n = words.length, most = Math.max(34, maxWords * 6.8), cues: Cue[] = [];
+  const bare = words.map(w => core(w.text)), size = words.map(w => wide(w.text) + 1), sum = [0], stop = words.map(w => SENTENCE.test(w.text) && !ABBR.test(w.text)), rest = words.map((w, i) => (words[i + 1] ? words[i + 1].start - w.end : 1)); size.forEach(v => sum.push(sum.at(-1)! + v));
+  // Languages without spaces come in single signs, and three of those are about one word.
+  const count = [0]; for (const w of words) count.push(count.at(-1)! + (CJK.test(w.text) ? Math.max(1, w.text.length) / 3 : 1));
+  for (let from = 0; from < n;) {
+    let to = from + 1; while (to < n && rest[to - 1] <= PAUSE) to++;
+    const best: { cost: number; back: number }[] = [{ cost: 0, back: from }];
+    for (let j = from + 1; j <= to; j++) {
+      let pick = { cost: Infinity, back: j - 1 };
+      for (let i = j - 1; i >= from; i--) {
+        const long = sum[j] - sum[i] - 1, many = count[j] - count[i]; if (i < j - 1 && (long > most || many > maxWords)) break;
+        // How long lines are next to it decides what is even, so each sentence is measured by itself.
+        let a = i, z = j - 1; while (a > from && !stop[a - 1]) a--; while (z < to - 1 && !stop[z]) z++;
+        const all = sum[z + 1] - sum[a] - 1, ideal = all / Math.max(1, Math.ceil(Math.max(all / most, (count[z + 1] - count[a]) / maxWords) - 1e-9)), last = j - 1, time = words[last].end - words[i].start + Math.min(0.5, rest[last]);
+        let cost = 0.3 + (long > ideal ? 6 : 3) * ((long - ideal) / most) ** 2 + (time < 0.7 ? (0.7 - time) * 2 : 0) + (many <= 1 && maxWords > 2 ? 0.35 : 0);
+        for (let k = i; k < last; k++) if (stop[k]) cost += 1.1;
+        if (j < to && !stop[last]) cost += (LEANS.has(bare[last]) ? 0.5 : 0) + (CLINGS.has(bare[j]) || (WHOM.has(bare[j]) && GIVES.has(bare[last])) ? 0.5 : 0) - (BREATH.test(words[last].text) ? 0.45 : 0) - (STARTS.has(bare[j]) ? 0.15 : 0) - Math.min(0.4, Math.max(0, rest[last] - 0.1)) + (ABBR.test(words[last].text) ? 0.8 : 0);
+        if ((cost += best[i - from].cost) < pick.cost) pick = { cost, back: i };
+      }
+      best.push(pick);
     }
-    cur.push({ ...w, text });
+    const cuts: number[] = []; for (let j = to; j > from; j = best[j - from].back) cuts.unshift(j);
+    let i = from; for (const j of cuts) { const part = words.slice(i, j); cues.push({ start: part[0].start, end: part.at(-1)!.end, text: joinWords(part), words: part }); i = j; }
+    from = to;
   }
-  flush();
-  // A last word on its own would only flash, so it joins the line before it.
-  for (let i = cues.length - 1; i > 0; i--) { const c = cues[i], b = cues[i - 1]; if (c.end - c.start < 0.45 && c.start - b.end < 0.4 && (b.words!.length <= maxWords) && !/[.!?。！？।]$/.test(b.text)) { const words = [...b.words!, ...c.words!]; cues.splice(i - 1, 2, { start: b.start, end: c.end, text: joinWords(words), words }); } }
-  // Hold each cue until the next one when the pause is short, so captions do not flicker.
-  return cues.map((c, i) => ({ ...c, end: cues[i + 1] && cues[i + 1].start - c.end < 0.4 ? cues[i + 1].start : c.end + (cues[i + 1] ? 0 : 0.2) }));
+  // Each caption stays until the next one when the pause is short, so they do not flicker, and a little longer than the voice otherwise.
+  return cues.map((c, i) => { const next = cues[i + 1]?.start ?? Infinity; return { ...c, end: next - c.end < 0.4 ? next : Math.min(next, c.end + 0.2) }; });
 }
 /** Speech models sometimes time the last words after the sound has ended. Those words share the time that is left. */
 export function fitWords(words: Word[], limit: number): Word[] {
