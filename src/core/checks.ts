@@ -27,7 +27,7 @@ export const EASES: readonly Ease[] = ['linear', 'in', 'out', 'inOut', 'back', '
 
 const SETTINGS = 'name media in speed keepPitch volume fadeIn fadeOut x y scale rotation opacity fit blend text textStyle generator animIn animOut';
 export const FIELDS: Record<Op['op'], string> = {
-  addClip: `id type track at duration out insert words ${SETTINGS}`, updateClips: 'clips set', moveClip: 'clip at track insert', moveClips: 'moves', inStep: 'ops', trimClip: 'clip start end ripple', split: 'at clips', deleteClips: 'clips ripple', duplicateClips: 'clips at',
+  addClip: `id type track at duration out insert words ${SETTINGS}`, updateClips: 'clips set', moveClip: 'clip at track insert', moveClips: 'moves', inStep: 'ops', trimClip: 'clip start end ripple', split: 'at clips', deleteClips: 'clips ripple', duplicateClips: 'clips at', pasteClips: 'clips at fps',
   cutRanges: 'ranges through', closeGaps: 'track', addTrack: 'kind id name', updateTrack: 'track name muted hidden position', deleteTrack: 'track', setTransition: 'clip type duration params', addEffect: 'clips type id params enabled', updateEffect: 'clip effect params enabled',
   removeEffect: 'clip effect', setKeyframes: 'clip prop keys', addCaptions: 'cues words srt style text replace maxWords', setProject: 'name width height fps background', addMedia: 'media', removeMedia: 'media', defineShader: 'def', removeShader: 'kind id',
 };

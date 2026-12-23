@@ -122,3 +122,24 @@ describe('mistakes are pointed out', () => {
     expect(() => applyOps(p, [{ op: 'addClip', media: 'a', track: 'main' }])).toThrow(/^An audio clip cannot go/);
   });
 });
+
+describe('pasting', () => {
+  const dressed = () => run(base(), { op: 'addClip', id: 'A', media: 'v', in: 2, duration: 4, speed: 1.5, volume: 0.5, keepPitch: false, animIn: { type: 'fade', duration: 0.4 } }, { op: 'addEffect', clips: ['A'], id: 'fx', type: 'blur', params: { amount: 0.2 } }, { op: 'setKeyframes', clip: 'A', prop: 'fx.amount', keys: [{ t: -1, v: 0 }, { t: 2, v: 1 }] }, { op: 'setTransition', clip: 'A', type: 'wipe', params: { angle: 90 } });
+  it('brings a clip back after it was cut out, with everything on it', () => {
+    const p = dressed(), a = clip(p, 'A'), q = run(p, { op: 'deleteClips', clips: ['A'] }), { project: r, created } = applyOps(q, [{ op: 'pasteClips', clips: [{ clip: a, track: 'main' }], at: 1 }]), b = clip(r, created[0][0]);
+    const plain = (c: typeof a) => ({ ...c, id: '', start: 0, effects: c.effects.map(({ id: _, ...e }) => e), keyframes: Object.values(c.keyframes) });
+    expect(plain(b)).toEqual(plain(a)); expect(b.start).toBe(30); expect(b.id).not.toBe('A'); sane(r);
+  });
+  it('keeps the distance between clips and finds a layer when the track is not there', () => {
+    const p = run(base(), { op: 'addClip', id: 'A', media: 'v', duration: 4 }, { op: 'addTrack', kind: 'visual', id: 'top' }, { op: 'addClip', id: 'T', type: 'text', text: 'Hi', track: 'top', at: 1, duration: 2 }), items = [{ clip: clip(p, 'A'), track: 'main' }, { clip: clip(p, 'T'), track: 'top' }];
+    const { project: q, created } = applyOps(run(base(), { op: 'addClip', media: 'v', duration: 3 }), [{ op: 'pasteClips', clips: items, at: 3 }]), [a, t] = created[0].map(id => clip(q, id));
+    expect(a.start).toBe(90); expect(t.start).toBe(120); expect(t.text!.content).toBe('Hi'); expect(q.tracks.filter(x => x.kind === 'visual')).toHaveLength(2);
+  });
+  it('keeps the length in seconds when the frame rate is different', () => {
+    const a = clip(dressed(), 'A'), q = applyOps(run(base(), { op: 'setProject', fps: 60 }), [{ op: 'pasteClips', clips: [{ clip: a, track: 'main' }], at: 0, fps: 30 }]); expect(clip(q.project, q.created[0][0]).duration).toBe(a.duration * 2);
+  });
+  it('refuses what is not a proper clip', () => {
+    const a = clip(dressed(), 'A'), paste = (c: object) => () => applyOps(base(), [{ op: 'pasteClips', clips: [{ clip: { ...a, ...c }, track: 'main' }], at: 0 }]);
+    expect(paste({ volume: 99 })).toThrow(/volume/); expect(paste({ mediaId: 'gone' })).toThrow(/No media/); expect(paste({ effects: [{ id: 'x', type: 'nope', enabled: true, params: {} }] })).toThrow(/No effect/); expect(paste({ evil: 1 })).toThrow(/no field "evil"/);
+  });
+});

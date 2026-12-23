@@ -4,7 +4,7 @@ import { follow } from './follow.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader } from './registry.ts';
 import { copyClip, halves, isCaption, slice, squeeze, titleOf } from './slice.ts';
 import {
-  DEFAULT_TEXT, clipEnd, findClip, newId, projectFrames,
+  DEFAULT_TEXT, clipEnd, emptyProject, findClip, newId, projectFrames,
   type AnimInstance, type Blend, type Clip, type ClipType, type Ease, type Fit, type Media, type ParamValue, type Project, type ShaderDef, type ShaderKind, type TextProps, type Track, type Word,
 } from './types.ts';
 
@@ -28,6 +28,7 @@ export type Op =
   | { op: 'split'; at: number; clips?: string[] }
   | { op: 'deleteClips'; clips: string[]; ripple?: boolean }
   | { op: 'duplicateClips'; clips: string[]; at?: number }
+  | { op: 'pasteClips'; clips: { clip: Clip; track: string }[]; at?: number; fps?: number }
   | { op: 'cutRanges'; ranges: [number, number][]; through?: string[] }
   | { op: 'closeGaps'; track: string }
   | { op: 'addTrack'; kind: 'visual' | 'audio'; id?: string; name?: string }
@@ -197,6 +198,15 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   return c;
 }
 
+/** A clip that comes from outside, such as the clipboard, put together again step by step so that everything on it is checked. */
+function remake(p: Project, c: Clip, fps: number): Clip {
+  const { id: _, mediaId: media, start, duration, effects = [], keyframes = {}, transition, ...set } = c, id = 'pasted', s = num(start, 'start', 0) / fps;
+  const q = applyOps({ ...p, tracks: emptyProject().tracks }, [
+    { op: 'addClip', id, media, at: s, duration: num(duration, 'duration') / fps, ...set }, ...effects.map((e): Op => ({ op: 'addEffect', clips: [id], id: e.id, type: e.type, params: e.params, enabled: e.enabled })),
+    ...Object.entries(keyframes).map(([prop, keys]): Op => ({ op: 'setKeyframes', clip: id, prop, keys })), ...(transition ? [{ op: 'setTransition', clip: id, ...transition } as Op] : [])]);
+  return findClip(q.project, id)!.clip;
+}
+
 export function applyOp(p: Project, o: Op): { project: Project; created: string[] } {
   const created: string[] = [];
   const done = (project: Project) => ({ project, created });
@@ -279,6 +289,11 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       const skip = (f: number) => others.reduce((s, c) => s + (c.start >= from && clipEnd(c) <= f ? c.duration : 0), 0);
       const copies = found.map(({ clip, track }) => ({ clip: { ...copyClip(clip), start: at + clip.start - from - skip(clip.start) }, track: track.id }));
       created.push(...copies.map(c => c.clip.id)); return done(placeGroup(p, copies));
+    }
+    case 'pasteClips': {
+      if (!Array.isArray(o.clips) || !o.clips.length) fail('pasteClips needs clips:[{clip, track}]');
+      const made = o.clips.map(x => ({ clip: remake(p, x.clip, o.fps ?? p.fps), track: x.track })), from = Math.min(...made.map(m => m.clip.start)), at = o.at === undefined ? from : fr(p, num(o.at, 'at', 0));
+      const group = made.map(m => ({ clip: { ...copyClip(m.clip), start: at + m.clip.start - from }, track: m.track })); created.push(...group.map(g => g.clip.id)); return done(placeGroup(p, group));
     }
     case 'trimClip': {
       const { track, clip } = getClip(p, o.clip);
