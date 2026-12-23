@@ -25,6 +25,8 @@ const TAIL = { effect: 'void main(){vec4 c=clamp(effect(vec2(v.x,1.-v.y)),0.,1.)
 export class ShaderError extends Error {}
 /** The soft copy behind a picture that does not fill the frame: how large it is, and what is done to it. */
 const SOFT = { side: 240, look: ([['blur', { amount: 1 }], ['color', { exposure: -0.4 }]] as const).map(([id, params]) => ({ def: findShader(null, 'effect', id)!, params })) };
+/** A picture that misses the shape of the canvas by less than this fills it. */
+const SAME = 0.0075;
 const rgb = (h: string): [number, number, number] => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
 
 /** Draws one frame with WebGL2. Knows nothing about time or files. */
@@ -116,7 +118,9 @@ export class Compositor {
     } else {
       const s = sources.get(c.id); if (!s) return;
       const k = c.type === 'text' || c.fit === 'none' ? (c.type === 'text' ? 1 : W / p.width) : c.fit === 'cover' ? Math.max(W / s.w, H / s.h) : Math.min(W / s.w, H / s.h);
-      w = s.w * k; h = s.h * k; turn = (s.rotation ?? 0) / 90; tex = this.upload(c.id, s, w * L.scale);
+      w = s.w * k; h = s.h * k; turn = (s.rotation ?? 0) / 90;
+      // A canvas has whole pixels, so its shape is never exactly that of the video. Without this a dark line would show at the edges.
+      if (c.type !== 'text' && c.fit !== 'none' && Math.abs(w / W - 1) < SAME && Math.abs(h / H - 1) < SAME) { w = W; h = H; } tex = this.upload(c.id, s, w * L.scale);
     }
     const lp = this.program('layer', LAYER);
     const raw = tex!, was = turn, draw = (t: Target | null, x: number, y: number, ww: number, hh: number, deg: number, op: number, bl: string, src: WebGLTexture, tn: number) => { gl.useProgram(lp.p); this.bind(lp, 'tex', src, 0); gl.uniform1f(this.u(lp, 'opacity'), op); gl.uniform1f(this.u(lp, 'turn'), tn); gl.uniform2f(this.u(lp, 'size'), ww, hh); this.blend(bl); this.quad(lp, t, x, y, ww, hh, deg); };

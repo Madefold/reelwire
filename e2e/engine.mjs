@@ -22,6 +22,11 @@ await test('an SVG drawing becomes a sharp picture', async () => {
   await fresh(); const s = join(dir, 'mark.svg'); writeFileSync(s, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" fill="#00c040"/></svg>'); await add(p, s);
   const m = await p.evaluate(() => ed.project.media[0]); assert.equal(m.width, 2048); assert.equal(m.height, 1024); const c = await colour(5); assert.ok(c[1] > 170 && c[0] < 30, `${c}`);
 });
+await test('a picture with the shape of the video reaches the edges at every size', async () => {
+  await fresh(); const s = join(dir, 'white.svg'); writeFileSync(s, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="#fff"/></svg>'); await add(p, s);
+  const dark = await p.evaluate(async sizes => { const out = {}; for (const fit of ['contain', 'cover']) { ed.run([{ op: 'setProject', width: 1920, height: 1080 }, { op: 'updateClips', clips: [ed.project.tracks[0].clips[0].id], set: { fit } }], 'x'); for (const [w, h] of sizes) { const [b] = await ed.work.call('thumbs', [{ project: ed.project, frame: 5 }], w, h), g = new OffscreenCanvas(w, h).getContext('2d'); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, w, h).data; let least = 255; for (let i = 0; i < d.length; i += 4) least = Math.min(least, d[i]); if (least < 254) out[`${fit} ${w}x${h}`] = least; } } return out; }, [[1332, 748], [854, 480], [642, 362], [428, 240], [1920, 1080]]);
+  assert.deepEqual(dark, {});
+});
 await test('files the browser cannot read say what to do', async () => {
   await fresh(); await clear(); const h = join(dir, 'IMG_1.heic'), b = join(dir, 'broken.png'); writeFileSync(h, 'not a photo'); writeFileSync(b, 'not a picture'); await add(p, h, b, f('dts.mka')); const t = (await toasts()).join(' ');
   assert.match(t, /IMG_1\.heic.*Save it as JPG/); assert.match(t, /broken\.png.*damaged/); assert.match(t, /dts\.mka.*DTS.*MP3 or WAV/i); assert.equal(await p.evaluate(() => ed.project.media.length), 0);
