@@ -2,7 +2,7 @@ import { joinWords } from '../core/captions.ts';
 import { describeCatalog, describeProject } from '../core/describe.ts';
 import { byWords, type Wish } from '../core/lines.ts';
 import type { Op } from '../core/ops.ts';
-import { newId, findClip, type ShaderDef } from '../core/types.ts';
+import { newFileId, findClip, type ShaderDef } from '../core/types.ts';
 import type { Content, FromEditor, Provider, ProviderInfo, RunEvent, ToEditor, ToolResult } from '../shared/tools.ts';
 import { ed, type Job } from './editor.ts';
 import { SUBTITLES, addSubtitles } from './importing.ts';
@@ -111,7 +111,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
         const r = await fetch(f.url); if (!r.ok || !r.body) throw new Error(`Could not read ${f.name}`);
         if (SUBTITLES.test(f.name)) { const n = await addSubtitles(ed, f.name, await r.blob(), by); out.push(`"${f.name}": ${n} captions, now on the "captions" track`); continue; }
         // Through storage first, so even a very large file never sits in memory.
-        const id = newId('m'); let file: File; let storedId: string | undefined; try { file = await storeMedia(id, r.body); storedId = id; } catch { file = new File([await (await fetch(f.url)).blob()], f.name); }
+        const id = newFileId(); let file: File; let storedId: string | undefined; try { file = await storeMedia(id, r.body); storedId = id; } catch { file = new File([await (await fetch(f.url)).blob()], f.name); }
         try {
           const [m] = await ed.addFiles([{ name: f.name, file, storedId }], { place: false, by });
           if (m) { if (storedId && m.id !== storedId) void dropMedia(storedId); out.push(`[${m.id}] ${m.kind} "${m.name}"${m.duration ? ` ${m.duration.toFixed(2)}s` : ''}${m.width ? ` ${m.width}x${m.height}` : ''}${m.kind === 'video' && !m.hasAudio ? ' without sound' : ''}`); }

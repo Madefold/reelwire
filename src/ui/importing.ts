@@ -1,7 +1,7 @@
 import { parseSrt, readText } from '../core/captions.ts';
 import type { Op } from '../core/ops.ts';
 import { shape } from '../core/recorded.ts';
-import { clipEnd, findClip, newId, type Media } from '../core/types.ts';
+import { clipEnd, findClip, newFileId, newId, type Media } from '../core/types.ts';
 import type { Editor } from './editor.ts';
 import * as store from './storage.ts';
 
@@ -35,7 +35,7 @@ export async function addFiles(ed: Editor, files: Incoming[], o: Placing = {}): 
         if (SUBTITLES.test(name)) { await addSubtitles(ed, name, given, o.by); continue; }
         const file = /\.svg$/i.test(name) || given.type === 'image/svg+xml' ? await drawSvg(given) : given, { note, ...info } = await ed.view.call('probe', file, name);
         if (ed.history !== here) break; // Another project was opened while this file was being read.
-        const lost = ed.project.media.find(m => ed.missing.has(m.id) && m.name === name && Math.abs(m.duration - info.duration) < 0.2), m: Media = lost ?? { ...info, id: storedId ?? newId('m'), stored: '' }; if (!lost) m.stored = m.id;
+        const lost = ed.project.media.find(m => ed.missing.has(m.id) && m.name === name && Math.abs(m.duration - info.duration) < 0.2), m: Media = lost ?? { ...info, id: storedId ?? newFileId(), stored: '' }; if (!lost) m.stored = m.id;
         ed.give(m, file); added.push(m);
         if (!storedId || lost) void store.storeMedia(m.id, file).catch(() => ed.toast(`There is not enough browser storage to keep "${name}". It works now, but you will need to import it again after a reload.`, true));
         if (lost) { void ed.view.call('project', ed.project, ed.frame); ed.emit(); continue; }

@@ -1,6 +1,6 @@
 import { evaluateLayer } from '../../core/evaluate.ts';
 import type { Op } from '../../core/ops.ts';
-import { clipEnd, findClip, newId, type Clip, type Media, type ShaderDef } from '../../core/types.ts';
+import { clipEnd, findClip, newFileId, newId, type Clip, type Media, type ShaderDef } from '../../core/types.ts';
 import { chooseFiles } from '../actions.ts';
 import { ed } from '../editor.ts';
 import { readMedia, storeMedia } from '../storage.ts';
@@ -68,7 +68,7 @@ export function detach(c: Clip) {
 export async function freeze(c: Clip) {
   const here = ed.history, p = ed.project, at = ed.time(), layer = evaluateLayer(p, c, ed.frame), m = p.media.find(x => x.id === c.mediaId); if (!m) return;
   const blob = await ed.work.call('picture', m.id, layer.sourceTime), name = `${m.name.replace(/\.[^.]+$/, '')} still.png`, file = new File([blob], name, { type: 'image/png' }); if (ed.history !== here) return;
-  const still: Media = { id: newId('m'), name, kind: 'image', duration: 0, width: m.width, height: m.height, stored: '' }, id = newId('c'), track = findClip(ed.project, c.id)?.track.id; still.stored = still.id; if (!track) return;
+  const still: Media = { id: newFileId(), name, kind: 'image', duration: 0, width: m.width, height: m.height, stored: '' }, id = newId('c'), track = findClip(ed.project, c.id)?.track.id; still.stored = still.id; if (!track) return;
   ed.give(still, file); void storeMedia(still.id, file).catch(() => {});
   const { x, y, scale, rotation, opacity } = layer, look: Op[] = layer.effects.map((e, i) => ({ op: 'addEffect', clips: [id], id: `${id}_${i}`, type: e.def.id, params: e.params }));
   if (ed.do([{ op: 'addMedia', media: still }, ...ed.step([{ op: 'addClip', id, media: still.id, track, at, duration: 2, insert: 'exact', x, y, scale, rotation, opacity, fit: c.fit, blend: c.blend }]), ...look], 'Freeze frame')) ed.select([id]);

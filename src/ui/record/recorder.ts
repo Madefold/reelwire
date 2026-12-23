@@ -1,5 +1,5 @@
 import { placeRecording, type Recorded } from '../../core/recorded.ts';
-import { newId, type Media } from '../../core/types.ts';
+import { newFileId, newId, type Media } from '../../core/types.ts';
 import { ed } from '../editor.ts';
 import * as store from '../storage.ts';
 import { Clock } from './pace.ts';
@@ -112,7 +112,7 @@ class Recorder {
   }
   private async begin() {
     const film = (s: MediaStream | null) => { const track = s?.getVideoTracks()[0]; return track && { stream: new MediaStreamTrackProcessor({ track }).readable, still: s === this.screen }; }, tone = (s: MediaStream | null) => { const track = s?.getAudioTracks()[0]; if (!track) return; const { sampleRate = 48000, channelCount = 1 } = track.getSettings(); return { stream: new MediaStreamTrackProcessor({ track }).readable, rate: sampleRate, channels: channelCount }; };
-    const files: Open['files'] = [], reels: Reel[] = [], add = (part: Part, r: Omit<Reel, 'id'>) => { const id = newId('m'); files.push({ id, part }); reels.push({ id, ...r }); }, own = !!this.screen?.getAudioTracks().length;
+    const files: Open['files'] = [], reels: Reel[] = [], add = (part: Part, r: Omit<Reel, 'id'>) => { const id = newFileId(); files.push({ id, part }); reels.push({ id, ...r }); }, own = !!this.screen?.getAudioTracks().length;
     // The voice belongs to the face. Without a face it belongs to the screen, unless that has a sound of its own: then both can be made louder or softer later.
     if (this.screen) add('screen', { picture: film(this.screen), sound: own ? tone(this.screen) : this.films ? undefined : tone(this.voice) }); if (this.films) add('camera', { picture: film(this.camera), sound: tone(this.voice) }); if (this.voice && !this.films && (own || !this.screen)) add('voice', { sound: tone(this.voice) });
     const key = newId('r'); this.open = { key, since: Date.now(), at: ed.frame, project: ed.project.id, files }; if (navigator.locks) void navigator.locks.request(`${OPEN}:${key}`, () => new Promise<void>(ok => { this.release = ok; })); opens.write([...opens.read(), this.open]);

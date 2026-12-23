@@ -151,11 +151,11 @@ export const DEFAULT_TEXT: TextProps = {
 
 export const FONTS = ['Inter', 'Poppins', 'Montserrat', 'Instrument Sans', 'Anton', 'Bebas Neue', 'Playfair Display', 'Caveat', 'Space Mono'] as const;
 
+const dice = (n: number) => Math.floor(Math.random() * 36 ** n).toString(36).padStart(n, '0');
 let counter = 0;
-export function newId(prefix: string): string {
-  counter = (counter + 1) % 1296;
-  return `${prefix}_${Math.floor(Math.random() * 46656).toString(36).padStart(3, '0')}${counter.toString(36).padStart(2, '0')}`;
-}
+export function newId(prefix: string): string { counter = (counter + 1) % 1296; return `${prefix}_${dice(5)}${counter.toString(36).padStart(2, '0')}`; }
+/** The files of all projects are stored side by side under their ids, so no two of them may ever share one. */
+export const newFileId = () => `m_${dice(9)}`;
 
 export function emptyProject(name = 'Untitled video'): Project {
   return {
