@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { dragging } from './actions.ts';
-import { HOSTED, NAMES, agent } from './agent.ts';
+import { HOSTED, NAMES, agent } from './agent/link.ts';
 import { Ask, Copy, IconButton, Menu, Modal } from './controls.tsx';
 import { ed, useEd } from './editor.ts';
 import { Export, Watch } from './Export.tsx';

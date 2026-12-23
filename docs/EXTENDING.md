@@ -7,7 +7,7 @@ There are four ways in, from least to most work.
 | A new effect, transition or background | One JSON file | No |
 | A repeatable job for your agent | One Markdown file | No |
 | A new kind of edit | `src/core/ops.ts` | Yes |
-| A new agent tool | `src/shared/tools.ts` and `src/ui/agent.ts` | Yes |
+| A new agent tool | `src/shared/tools.ts` and `src/ui/agent/tools.ts` | Yes |
 
 ## Effects, transitions and backgrounds
 
@@ -52,4 +52,4 @@ Undo, autosave and the history panel work without further changes.
 
 ## A new agent tool
 
-Add an entry to `TOOLS` in `src/shared/tools.ts` and a `case` to `runTool` in `src/ui/agent.ts`. Anything that may take over 40 seconds must be a job (see `transcribe`), because Codex gives up on a call after 60 seconds.
+Add an entry to `TOOLS` in `src/shared/tools.ts` and a `case` to `runTool` in `src/ui/agent/tools.ts`. Anything that may take over 40 seconds must be a job (see `transcribe`), because Codex gives up on a call after 60 seconds.

@@ -65,6 +65,12 @@ export function between(p: Project, from: number, to: number): Pick {
   return a < 0 ? { key: `${from}-${to}`, from, to, words: [0, 0], title: p.name, score: 1 } : { ...chosen(p, a, b), from, to };
 }
 
+/** The part a key stands for, as long as its words are still in the video. */
+export function partOf(p: Project, key: string): Pick | null {
+  const times = /^([\d.]+)-([\d.]+)$/.exec(key); if (times) return { key, from: Number(times[1]), to: Number(times[2]), words: [0, 0], title: p.name, score: 1 };
+  const words = said(p), [a, b] = key.split('-').map(k => { const i = k.lastIndexOf(':'); return words.findIndex(w => w.media === k.slice(0, i) && w.i === Number(k.slice(i + 1))); }); return a >= 0 && b >= a ? chosen(p, a, b + 1) : null;
+}
+
 /** The best parts, best first. They never overlap. */
 export function suggest(p: Project, most = 12): Pick[] {
   const words = said(p), lines = read(words); if (!lines.length) return [];

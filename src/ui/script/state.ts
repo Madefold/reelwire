@@ -45,6 +45,8 @@ class Script {
   get count() { return this.runs.reduce((n, [a, b]) => n + b - a + 1, 0); }
   get seconds() { const w = this.words; return this.runs.reduce((n, [a, b]) => n + w[b].end - w[a].start, 0); }
   get text() { const w = this.words; return this.runs.map(([a, b]) => joinWords(w.slice(a, b + 1))).join('\n'); }
+  /** The selection for an agent that is told "this part". */
+  get told() { const w = this.words; return ed.lib === 'script' && this.runs.length ? `selected in the script: ${this.runs.slice(0, 5).map(([a, b]) => { const t = joinWords(w.slice(a, b + 1)); return `"${t.length > 300 ? `${t.slice(0, 299)}…` : t}" ${w[a].start.toFixed(2)}-${w[b].end.toFixed(2)}s`; }).join(', ')}` : ''; }
   get hits(): Run[] { const w = this.words, q = this.query ?? ''; return this.hit([w, q], () => find(w, q)); }
 
   choose(runs: Run[], anchor = runs[0]?.[0] ?? this.anchor, head = runs.at(-1)?.[1] ?? this.head) { this.runs = runs; this.anchor = anchor; this.head = head; ed.emit(); }

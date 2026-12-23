@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { HOSTED, agent } from './agent.ts';
+import { HOSTED, agent } from './agent/link.ts';
 import { App } from './App.tsx';
 import { ed } from './editor.ts';
 import { FONT_FILES } from './fonts.ts';

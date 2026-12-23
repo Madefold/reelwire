@@ -170,6 +170,9 @@ export function emptyProject(name = 'Untitled video'): Project {
   };
 }
 
+/** A copy that goes its own way. The copy of a short still knows its long video, but the part it came from keeps the first one. */
+export const copyOf = (p: Project, name = `${p.name} copy`): Project => ({ ...structuredClone(p), id: emptyProject().id, name, ...(p.short ? { short: { of: p.short.of, key: '' } } : {}) });
+
 export const clipEnd = (c: Clip) => c.start + c.duration;
 export const projectFrames = (p: Project) => p.tracks.reduce((m, t) => t.clips.reduce((n, c) => Math.max(n, clipEnd(c)), m), 0);
 export function findClip(p: Project, id: string): { track: Track; clip: Clip } | null {

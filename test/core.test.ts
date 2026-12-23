@@ -5,7 +5,7 @@ import { describeProject } from '../src/core/describe.ts';
 import { evaluate, gainAt, sample, transitionWindow } from '../src/core/evaluate.ts';
 import { History } from '../src/core/history.ts';
 import type { Op } from '../src/core/ops.ts';
-import { clipEnd, findClip, projectFrames } from '../src/core/types.ts';
+import { clipEnd, copyOf, findClip, projectFrames } from '../src/core/types.ts';
 import { base, main, run, sane } from './helpers.ts';
 
 describe('placing clips', () => {
@@ -88,6 +88,11 @@ describe('captions', () => {
   it('go on their own track and replace the old ones', () => { let p = run(base(), { op: 'addCaptions', cues: [{ start: 0, end: 1, text: 'a' }, { start: 0.5, end: 2, text: 'b' }] }); p = run(p, { op: 'addCaptions', cues: [{ start: 0, end: 1, text: 'c' }] }); expect(p.tracks.find(t => t.id === 'captions')!.clips.map(c => c.text!.content)).toEqual(['c']); sane(p); });
 });
 
+it('copies a project under an id of its own, and a copied short leaves the place of the first one alone', () => {
+  const p = { ...run(base(), { op: 'addClip', id: 'A', media: 'v', duration: 4 }), short: { of: 'long', key: 'v:1-v:9' } }, q = copyOf(p), named = copyOf(p, 'Second try'); expect(new Set([p.id, q.id, named.id]).size).toBe(3); expect([q.name, named.name]).toEqual([`${p.name} copy`, 'Second try']);
+  expect(q.tracks).toEqual(p.tracks); expect(q.tracks[0]).not.toBe(p.tracks[0]); expect(q.media).toEqual(p.media); expect(q.short).toEqual({ of: 'long', key: '' }); expect(copyOf(base())).not.toHaveProperty('short');
+});
+it('tells an agent which project it reads, and what a short was made from', () => { const p = base(); expect(describeProject(p)).toContain(`Project [${p.id}] "${p.name}"`); expect(describeProject(p)).not.toContain('a short of'); expect(describeProject({ ...p, short: { of: 'long', key: '' } })).toContain('a short of project [long]'); });
 it('describes the project compactly', () => expect(describeProject(run(base(), { op: 'addClip', id: 'A', media: 'v', in: 1, duration: 4 }))).toContain('[A] 0-4s video media=v source=1-5s'));
 
 it('inserts at an exact frame, preserving source speed, gaps and other tracks', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { spread } from '../src/core/captions.ts';
 import type { Seen } from '../src/core/framing.ts';
 import { said } from '../src/core/script.ts';
-import { between, chosen, footage, framed, suggest, take } from '../src/core/shorts.ts';
+import { between, chosen, footage, framed, partOf, suggest, take } from '../src/core/shorts.ts';
 import { clipEnd, projectFrames, type Media, type Project, type Word } from '../src/core/types.ts';
 import { base, run, sane } from './helpers.ts';
 
@@ -36,6 +36,10 @@ describe('finding good parts', () => {
   it('takes the part somebody chose, by its words or by its times', () => {
     const words = said(p), a = found[1], mine = chosen(p, ...a.words); expect(mine).toEqual({ ...a, score: 1 }); const [i, j] = a.words, near = between(p, words[i].start - 0.4, words[j - 1].end + 0.2); expect(near).toEqual({ ...mine, from: words[i].start - 0.4, to: words[j - 1].end + 0.2 });
     expect(between(p, 0, 0.3)).toEqual({ key: '0-0.3', from: 0, to: 0.3, words: [0, 0], title: p.name, score: 1 }); const all = chosen(p, 0, words.length); expect(all.from).toBeGreaterThanOrEqual(0); expect(all.to).toBeGreaterThan(words.at(-1)!.end);
+  });
+  it('finds a part again by its key, also after an earlier cut, and not when its words are gone', () => {
+    const a = found[1], own = between(p, 0, 0.3), cut = run(p, { op: 'cutRanges', ranges: [[0, 6]] }); expect(partOf(p, a.key)).toEqual({ ...a, score: 1 }); expect(partOf(p, own.key)).toEqual(own);
+    const late = found.find(f => f.from > 6)!, moved = partOf(cut, late.key)!; expect(moved.key).toBe(late.key); expect(late.from - moved.from).toBeCloseTo(6, 1); expect(partOf(run(p, { op: 'cutRanges', ranges: [[a.from, a.to]] }), a.key)).toBeNull(); expect(partOf(p, 'gone:1-gone:4')).toBeNull();
   });
   it('works in other languages', () => {
     const hi = talk(speak([['नमस्ते दोस्तों, चैनल पर आपका स्वागत है।'], ['आज का वीडियो थोड़ा लंबा है और मैं धीरे धीरे सब बताऊँगा।', 1.2], ['क्या आप जानते हैं कि ज़्यादातर लोग दस वीडियो के बाद क्यों छोड़ देते हैं?', 0.6], ['पहले दस वीडियो हमेशा खराब होते हैं।'], ['मेरे पास न रोशनी थी, न कोई योजना थी और माइक भी टूटा हुआ था।'], ['लेकिन उन दस वीडियो से मैंने दो साल की पढ़ाई से ज़्यादा सीखा।'], ['हर नया वीडियो एक चीज़ में बेहतर होना चाहिए।', 1.4], ['देखने के लिए धन्यवाद और चैनल को सब्सक्राइब करें।']]), { language: 'hi' });

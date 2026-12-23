@@ -5,7 +5,7 @@ import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '..
 import type { ClipSettings, Op } from '../core/ops.ts';
 import { writeCaption } from '../core/script.ts';
 import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
-import { HOSTED, NAMES, agent, type Message } from './agent.ts';
+import { HOSTED, NAMES, agent, type Message } from './agent/link.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
 import { ed, useEd, type SideTab } from './editor.ts';
 import { croppable } from './faces/faces.ts';

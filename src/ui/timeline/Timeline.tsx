@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import type { Op } from '../../core/ops.ts';
 import { clipEnd, findClip, newId, projectFrames, type Track } from '../../core/types.ts';
 import { addItem, applyShader, dragging, itemOps, type Item } from '../actions.ts';
-import { agent } from '../agent.ts';
+import { agent } from '../agent/link.ts';
 import { IconButton } from '../controls.tsx';
 import { ed, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';

@@ -3,7 +3,7 @@ import { TEXT_STYLES, listShaders } from '../core/registry.ts';
 import { defaultParams, sourceFrames, type Op } from '../core/ops.ts';
 import { emptyProject, type Clip, type Project, type ShaderDef } from '../core/types.ts';
 import { MIME, addItem, applyShader, cutNear, dragging, pickFiles, type Item } from './actions.ts';
-import { NAMES, agent } from './agent.ts';
+import { NAMES, agent } from './agent/link.ts';
 import { Bitmap, IconButton } from './controls.tsx';
 import { ed, saveAs, timecode, useEd, type LibTab } from './editor.ts';
 import { Icon } from './icons.tsx';

@@ -165,7 +165,7 @@ export class Editor {
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
     void this.view.call('project', lean(p), 0); if (this.back) void this.back.call('project', lean(p)); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
-  async create() { await this.save(); await this.load(emptyProject()); void store.sweepMedia([]); }
+  async create(name?: string) { await this.save(); await this.load(emptyProject(name)); void store.sweepMedia([]); }
   /** Files that do not belong to the open project. They stay as long as somebody works with them. */
   private lent = new Set<string>();
   private loans = new Set<string[]>();
@@ -258,10 +258,11 @@ export class Editor {
     j.promise = work(j).then(r => { j.state = 'done'; j.done = 1; j.result = r; return r; }, e => { j.state = 'failed'; j.result = (e as Error).message; throw e; }).finally(() => { this.emit(); setTimeout(() => { if (j.state !== 'running') { if (j.made) URL.revokeObjectURL(j.made.url); this.jobs.delete(j.id); this.emit(); } }, 600000); });
     j.promise.catch(() => {}); this.emit(); return j;
   }
-  export(o: ExportOptions, deliver: (f: File, r: ExportResult) => Promise<string>): Job {
+  /** Makes a file of the open project, or of another one. */
+  export(o: ExportOptions, deliver: (f: File, r: ExportResult) => Promise<string>, other?: Project): Job {
     return this.job('export', `Exporting ${o.format.toUpperCase()}`, async j => {
-      j.cancel = () => void this.work.call('cancel', j.id); j.stays = true;
-      const r = await this.work.call('export', j.id, o); j.note = 'Saving'; this.emit(); return deliver(await store.readExport(r.file), r);
+      j.cancel = () => void this.work.call('cancel', j.id); j.stays = true; const make = () => this.work.call('export', j.id, o, other);
+      const r = await (other ? this.lend(other, make) : make()); j.note = 'Saving'; this.emit(); return deliver(await store.readExport(r.file), r);
     });
   }
 }

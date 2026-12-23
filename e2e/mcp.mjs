@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { start } from './lib.mjs';
+import { media } from './media.mjs';
 
-const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
+const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? (await media());
 const tmp = mkdtempSync(join(tmpdir(), 'reelwire-mcp-'));
 mkdirSync(tmp, { recursive: true });
 
@@ -32,9 +33,9 @@ try {
   const call = (name, args = {}) => client.callTool({ name, arguments: args });
   const textOf = r => r.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
 
-  await check('lists all 15 MCP tools', async () => {
+  await check('lists all 18 MCP tools', async () => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 15, `expected 15 tools, got ${tools.map(t => t.name).join(', ')}`);
+    assert.equal(tools.length, 18, `expected 18 tools, got ${tools.map(t => t.name).join(', ')}`);
   });
 
   await check('open_editor confirms connected tab', async () => {
@@ -183,6 +184,44 @@ try {
     const out = join(tmp, 'mcp-demo.mp3'), r = await call('export_video', { path: out, from: 0, to: 2 });
     assert.ok(!r.isError, textOf(r));
     assert.match(textOf(r), /mcp-demo\.mp3: 2\.0s, 0\.\d MB/);
+  });
+
+  const opened = () => x.p.evaluate(() => ({ id: ed.project.id, name: ed.project.name, size: [ed.project.width, ed.project.height], tracks: JSON.stringify(ed.project.tracks) })), finished = async r => { while (/Call wait with job (\d+)/.test(textOf(r))) r = await call('wait', { job: Number(/Call wait with job (\d+)/.exec(textOf(r))[1]) }); assert.ok(!r.isError, textOf(r)); return textOf(r); }, refused = async (name, args, why) => { const r = await call(name, args); assert.equal(r.isError, true, textOf(r)); assert.match(textOf(r), why); };
+  const probe = file => { const v = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', file], { encoding: 'utf8' })).streams; return [v.find(s => s.width).width, v.find(s => s.width).height, v.some(s => s.codec_type === 'audio')]; };
+
+  await check('projects lists, copies, opens and starts projects, and saves the open one', async () => {
+    const first = await opened(), list = textOf(await call('projects', { action: 'list' }));
+    assert.match(list, new RegExp(`^\\[${first.id}\\] "MCP Demo" [\\d.]+s 1280x720, changed \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d, open now`, 'm'));
+    const copy = /\[(prj_\w+)\] "Second try"/.exec(textOf(await call('projects', { action: 'duplicate', name: 'Second try' })))[1];
+    assert.equal((await opened()).id, first.id, 'a copy does not open by itself');
+    assert.match(textOf(await call('get_project', { project: copy })), /^Project \[prj_\w+\] "Second try"[^]*HELLO MCP/);
+    await refused('look', { project: 'prj_nope' }, /There is no project "prj_nope"\. Call projects/); await refused('projects', { action: 'open' }, /Which project\?/);
+    assert.match(textOf(await call('projects', { action: 'open', project: copy })), /"Second try" [^]* is open now/);
+    await call('edit', { label: 'Change the copy', ops: [{ op: 'deleteClips', clips: ['t1'] }] });
+    assert.match(textOf(await call('projects', { action: 'new', name: 'From an agent' })), /"From an agent" 0\.0s 1920x1080/); assert.equal((await opened()).name, 'From an agent');
+    assert.doesNotMatch(textOf(await call('get_project', { project: copy })), /HELLO MCP/); await call('projects', { action: 'open', project: first.id });
+    assert.deepEqual(await opened(), first, 'the first project is as it was left');
+  });
+
+  const film = JSON.parse(readFileSync(join(MEDIA, 'interview.json'), 'utf8'));
+  await check('shorts finds the good parts of a talk and makes tall projects of them', async () => {
+    await call('projects', { action: 'new', name: 'Long talk' }); const id = /\[(m_\w+)\]/.exec(textOf(await call('import_media', { paths: [join(MEDIA, 'interview.mp4')] })))[1]; await call('edit', { label: 'Add the talk', ops: [{ op: 'addClip', media: id }] });
+    await refused('shorts', {}, /Call transcribe first/); await x.p.evaluate(({ id, words, duration }) => ed.learn(id, { words, heard: [[0, duration]], language: 'en' }), { id, ...film });
+    const list = textOf(await call('shorts')); assert.match(list, /^2 parts can stand alone[^]*\n1\. [\d.]+-[\d.]+s, \d+s: "[^"]+\?"\n2\. /); const parts = [...list.matchAll(/^\d\. ([\d.]+)-([\d.]+)s, \d+s: "([^"]+)"/gm)].map(([, a, b, name]) => ({ from: Number(a), to: Number(b), name })), was = await opened();
+    await refused('shorts', { make: [{ from: 20, to: 10 }] }, /Part 1 of make needs a from and a later to/); await refused('shorts', { make: [{ from: 0, to: 20 }], style: 'nope' }, /nope/);
+    const made = await finished(await call('shorts', { make: [{ from: parts[0].from, to: parts[0].to }, { from: 30, to: 50, name: 'My own part' }], style: 'caption-box' })), ids = [...made.matchAll(/^\d\. \[(prj_\w+)\] "([^"]+)" [\d.]+s 1080x1920$/gm)];
+    assert.deepEqual(ids.map(m => m[2]), [parts[0].name, 'My own part'], made); assert.deepEqual(await opened(), was, 'the long video is open and as it was');
+    assert.match(textOf(await call('shorts')), new RegExp(`made before: project \\[${ids[0][1]}\\]`)); assert.match(await finished(await call('shorts', { make: [{ from: parts[0].from, to: parts[0].to }] })), /made before and left as it is/);
+    assert.match(textOf(await call('get_project', { project: ids[1][1] })), new RegExp(`a short of project \\[${was.id}\\]`));
+    const seen = await call('look', { project: ids[0][1], count: 4 }); assert.ok(!seen.isError, textOf(seen)); assert.ok(Buffer.from(seen.content.find(c => c.type === 'image').data, 'base64').length > 20000);
+    const out = join(tmp, 'short.mp4'); await finished(await call('export_video', { path: out, project: ids[0][1], quality: 'draft', height: 540 })); assert.deepEqual(probe(out), [540, 960, true]); assert.deepEqual(await opened(), was);
+    await x.p.getByRole('tab', { name: 'Shorts' }).click(); await x.p.getByRole('article', { name: 'My own part' }).waitFor({ timeout: 5000 }); await x.p.getByRole('tab', { name: 'Media' }).click();
+  });
+
+  await check('follow_faces fills a tall frame and keeps whoever talks in it', async () => {
+    await refused('follow_faces', {}, /fit into the frame/); await call('edit', { label: 'Make it vertical', ops: [{ op: 'setProject', width: 1080, height: 1920 }] }); await refused('follow_faces', { clips: ['nope'] }, /No clip "nope"/);
+    assert.match(await finished(await call('follow_faces')), /stays on the face/); const { fit, moves } = await x.p.evaluate(() => { const c = ed.project.tracks[0].clips[0]; return { fit: c.fit, moves: c.keyframes.x?.length ?? 0 }; }); assert.equal(fit, 'cover'); assert.ok(moves > 10, `${moves} keyframes`);
+    assert.match(textOf(await call('history', { action: 'list' })), /^1\. Follow the face \(claude-code-test|^1\. Follow the face \(Claude Code/);
   });
 
   await check('zero browser console/page errors during MCP session', async () => {
