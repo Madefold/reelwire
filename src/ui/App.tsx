@@ -8,6 +8,7 @@ import { busy, lastExport } from './exporting.ts';
 import { Icon } from './icons.tsx';
 import { byKeyboard, nice } from './keys.ts';
 import { Library } from './Library.tsx';
+import { script } from './script/state.ts';
 import { Side } from './Side.tsx';
 import { Stage } from './Stage.tsx';
 import * as store from './storage.ts';
@@ -27,7 +28,7 @@ export function App() {
       // Someone who moves with Tab expects Space to press the button they are on.
       if (k.key === ' ' && byKeyboard && t instanceof Element && t.closest('button, a, summary, [role=button], [role=slider], input')) return;
       if (mod && c === 'z') { if (k.shiftKey) ed.redo(); else ed.undo(); } else if (mod && c === 'y') ed.redo(); else if (mod && c === 'd') ed.duplicate(ed.selection); else if (mod && c === 'a') ed.select(ed.project.tracks.flatMap(t => t.clips.map(x => x.id))); else if (mod && c === 'e') ed.set({ dialog: 'export' }); else if (mod || k.altKey) hit = false;
-      else if (k.key === ' ' || c === 'k') { if (!k.repeat) ed.toggle(); } else if (c === 's') ed.split(); else if (c === 'q') trimTo('start'); else if (c === 'w') trimTo('end'); else if (c === 'delete' || c === 'backspace') ed.remove(k.shiftKey); else if (range) hit = false;
+      else if (k.key === ' ' || c === 'k') { if (!k.repeat) ed.toggle(); } else if (c === 's') ed.split(); else if (c === 'q') trimTo('start'); else if (c === 'w') trimTo('end'); else if (c === 'delete' || c === 'backspace') { if (!ed.selection.length && ed.lib === 'script' && script.runs.length && !script.tidy) script.remove(); else ed.remove(k.shiftKey); } else if (range) hit = false;
       else if (c === 'arrowleft') ed.seek(ed.frame - (k.shiftKey ? fps : 1)); else if (c === 'arrowright') ed.seek(ed.frame + (k.shiftKey ? fps : 1)); else if (c === 'arrowup') toCut(-1); else if (c === 'arrowdown') toCut(1); else if (c === 'j') ed.seek(ed.frame - fps * 5); else if (c === 'l') ed.seek(ed.frame + fps * 5); else if (c === 'home') ed.seek(0); else if (c === 'end') ed.seek(ed.length - 1);
       else if (c === 'm') { ed.setMagnet(!ed.magnet); ed.toast(ed.magnet ? 'The main track closes its gaps again.' : 'The main track now keeps gaps. Press M to switch back.'); } else if (c === 'n') { ed.set({ snap: !ed.snap }); ed.toast(ed.snap ? 'Clips snap to edges again.' : 'Clips no longer snap to edges. Press N to switch back.'); } else if (c === 'z' && k.shiftKey) zoom('fit'); else if (c === '+' || c === '=') zoom('in'); else if (c === '-') zoom('out'); else if (c === 'escape') ed.select([]); else if (c === '/') document.getElementById('prompt')?.focus(); else if (c === '?') ed.set({ dialog: 'keys' }); else if (c === 'f') document.querySelector<HTMLButtonElement>('.transport .right .ib')?.click(); else hit = false;
       if (hit) k.preventDefault();

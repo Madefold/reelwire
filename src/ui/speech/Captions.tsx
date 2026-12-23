@@ -10,7 +10,7 @@ import { ed, saveAs, timecode, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { CaptionTile } from '../looks.tsx';
 import { MenuButton } from '../pop.tsx';
-import { Hearing, ListenOptions, hearing, wish } from './Listen.tsx';
+import { Hearing, ListenOptions, hearing, wanted } from './Listen.tsx';
 import { transcribe } from './speech.ts';
 
 /** What the next captions will look like. */
@@ -21,7 +21,7 @@ const lookOf = (c: Clip): TextStyle | undefined => CAPTION_STYLES.find(s => (['f
 const divided = (words: number): Op => ({ op: 'regroupCaptions', maxWords: words });
 
 export function make(again = false) {
-  const j = transcribe({ captions: true, style: next.style.id, maxWords: next.words || undefined, language: wish.language, accurate: wish.accurate, again });
+  const j = transcribe({ captions: true, style: next.style.id, maxWords: next.words || undefined, ...wanted(), again });
   j.promise.then(() => ed.toast('Captions are on the timeline.'), (e: Error) => { if (e.message !== 'Cancelled') ed.toast(e.message, true); });
 }
 

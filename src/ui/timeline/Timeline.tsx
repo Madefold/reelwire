@@ -8,6 +8,7 @@ import { ed, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { byKeyboard } from '../keys.ts';
 import { MenuButton, PopMenu } from '../pop.tsx';
+import { script } from '../script/state.ts';
 import { AddVideo } from './AddVideo.tsx';
 import { ClipView, Cut, Head, type Part } from './ClipView.tsx';
 import { hasSound } from './clips.ts';
@@ -42,9 +43,10 @@ export function Timeline() {
     s.addEventListener('wheel', wheel, { passive: false }); const on = (ev: Event) => { const d = (ev as CustomEvent<string>).detail; if (d === 'fit') fit(); else zoom(live.current.pps * (d === 'in' ? 1.4 : 1 / 1.4)); }; addEventListener('reelwire:zoom', on); return () => { s.removeEventListener('wheel', wheel); removeEventListener('reelwire:zoom', on); };
   }, []);
 
-  useEffect(() => ed.onFrame(f => {
-    const s = scroller.current, h = head.current; if (!s || !h) return; const x = f * live.current.ppf; h.style.transform = `translateX(${x}px)`;
-    if (ed.playing) { const v = x - s.scrollLeft, w = s.clientWidth - HEAD; if (v > w - 30 || v < 0) s.scrollLeft = Math.max(0, x - 40); }
+  const seen = useRef(-1); useEffect(() => ed.onFrame(f => {
+    const s = scroller.current, h = head.current; if (!s || !h) return; const x = f * live.current.ppf, v = x - s.scrollLeft, w = s.clientWidth - HEAD, moved = seen.current !== f; seen.current = f; h.style.transform = `translateX(${x}px)`;
+    // The orange line stays in sight, also when a click in the script or an arrow key moves it.
+    if (ed.playing ? v > w - 30 || v < 0 : moved && (v > w || v < 0)) s.scrollLeft = Math.max(0, x - (ed.playing ? 40 : w / 3));
   }), [ppf]);
 
   // --- geometry ---
@@ -175,6 +177,7 @@ export function Timeline() {
             </div>
           ))}
           <div className="rest" style={{ marginLeft: HEAD }} onPointerDown={lane} />
+          {script.marks.map(m => { const x = m.from * ppf, w = (m.to - m.from) * ppf; return x + w < win.x || x > win.x + win.w ? null : <i key={m.from} className={`mark ${m.kind}`} style={{ left: HEAD + x, width: Math.max(2, w), top: RULER }} />; })}
           {[...(ghost ? [ghost] : []), ...pack].map((g, i) => <div key={i} className={`ghost ${g.kind}`} style={{ left: HEAD + (g.edge ?? g.at) * ppf, width: g.edge !== null ? 3 : Math.max(2, g.len * ppf), top: g.track ? y(g.track) + 3 : g.kind === 'visual' ? RULER - 3 : y(''), height: g.track ? heightOf(p.tracks.find(t => t.id === g.track)!, g.track === main) - 6 : 4 }} data-edge={g.edge !== null || undefined} />)}
           {line !== null && <i className="snapline" style={{ left: HEAD + line * ppf }} />}
           <div className="playhead" ref={head} style={{ left: HEAD }}><b onPointerDown={scrub} /></div>

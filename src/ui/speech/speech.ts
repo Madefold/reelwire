@@ -58,7 +58,7 @@ export const listen = (o: ListenOptions = {}): Job => ed.job('transcribe', 'List
 
 /** Words for captions. Nobody wants to read "um". */
 const readable = (words: Said[]) => { const language = new Map(ed.project.media.map(m => [m.id, m.language])); return words.filter(w => !isFiller(w.text, language.get(w.media))).map(({ text, start, end }) => ({ text, start, end })); };
-export interface TranscribeOptions { from?: number; to?: number; language?: string; captions?: boolean; style?: string; maxWords?: number; by?: string; accurate?: boolean; again?: boolean }
+export interface TranscribeOptions { media?: string[]; from?: number; to?: number; language?: string; captions?: boolean; style?: string; maxWords?: number; by?: string; accurate?: boolean; again?: boolean }
 /** Speech on the timeline to timed words, optionally straight to captions. What was heard before is not listened to again. */
 export function transcribe(o: TranscribeOptions): Job {
   return ed.job('transcribe', o.captions ? 'Making captions' : 'Transcribing', async j => {
