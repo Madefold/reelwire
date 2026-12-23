@@ -4,7 +4,7 @@ import { TOOLS } from '../src/shared/tools.ts';
 
 const edit = TOOLS.find(t => t.name === 'edit')!.description;
 /** Operations the interface needs but agents reach through a tool of their own. */
-const PRIVATE = ['pasteClips', 'addMedia', 'defineShader', 'removeShader'];
+const PRIVATE = ['pasteClips', 'addMedia', 'updateMedia', 'defineShader', 'removeShader'];
 
 it('agents are told about every operation', () => expect(Object.keys(FIELDS).filter(op => !edit.includes(`op:"${op}"`))).toEqual(PRIVATE));
 it('agents are told about every field of the operations', () => {

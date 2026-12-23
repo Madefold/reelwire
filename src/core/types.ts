@@ -14,6 +14,11 @@ export interface Media {
   hasAudio?: boolean;
   /** File name in the browser's private storage, or null when it could not be saved. */
   stored: string | null;
+  /** What is said in it, timed in seconds of the file. Only the parts in `heard` were listened to. */
+  words?: Word[];
+  heard?: [number, number][];
+  /** The language it is written in, such as "en", "hi" or "hi-Latn" for Hindi in Latin letters. */
+  language?: string;
 }
 
 export type ClipType = 'video' | 'audio' | 'image' | 'text' | 'generator' | 'adjustment';

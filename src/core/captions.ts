@@ -70,6 +70,8 @@ export function keepWords(text: string, words: { text: string }[], keep: boolean
   const found = [...text.matchAll(TOKEN)]; if (found.length !== words.length) return joinWords(words.filter((_, i) => keep[i]));
   let last = -2; return found.reduce((out, m, i) => { if (!keep[i]) return out; const gap = last === i - 1 ? text.slice(found[last].index + found[last][0].length, m.index) : space(out, m[0]); last = i; return out + gap + m[0]; }, '');
 }
+/** Writes one word of a text differently. Empty when the text does not have as many words as its timings say. */
+export function swapWord(text: string, count: number, at: number, word: string): string { const found = [...text.matchAll(TOKEN)], m = found[at]; return found.length !== count ? '' : (text.slice(0, m.index) + word + text.slice(m.index + m[0].length)).replace(/[ \t]{2,}/g, ' ').trim(); }
 /** Estimated times for text that has none: every word gets a share of the time that fits its length. */
 export function spread(text: string, seconds: number, from = 0): Word[] {
   const found = text.match(TOKEN) ?? [], all = found.reduce((n, w) => n + w.length, 0); let at = 0;

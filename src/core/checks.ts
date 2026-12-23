@@ -1,5 +1,5 @@
 import { FONTS_LIST, findShader, listShaders } from './registry.ts';
-import { DEFAULT_TEXT, type Clip, type Ease, type Param, type ParamValue, type Project, type ShaderDef, type ShaderKind, type TextProps, type Word } from './types.ts';
+import { DEFAULT_TEXT, type Clip, type Ease, type Media, type Param, type ParamValue, type Project, type ShaderDef, type ShaderKind, type TextProps, type Word } from './types.ts';
 import type { Op } from './ops.ts';
 
 /** Checks on everything that goes into a project. Agents make the odd typing mistake, and a clear answer lets them fix it by themselves. */
@@ -28,8 +28,8 @@ export const EASES: readonly Ease[] = ['linear', 'in', 'out', 'inOut', 'back', '
 const SETTINGS = 'name media in speed keepPitch volume fadeIn fadeOut x y scale rotation opacity fit blend text textStyle generator animIn animOut';
 export const FIELDS: Record<Op['op'], string> = {
   addClip: `id type track at duration out insert words ${SETTINGS}`, updateClips: 'clips set', moveClip: 'clip at track insert', moveClips: 'moves', inStep: 'ops', trimClip: 'clip start end ripple', split: 'at clips', deleteClips: 'clips ripple', duplicateClips: 'clips at', pasteClips: 'clips at fps',
-  cutRanges: 'ranges through', closeGaps: 'track', addTrack: 'kind id name', updateTrack: 'track name muted hidden position', deleteTrack: 'track', setTransition: 'clip type duration params', addEffect: 'clips type id params enabled', updateEffect: 'clip effect params enabled',
-  removeEffect: 'clip effect', setKeyframes: 'clip prop keys', addCaptions: 'cues words srt style text replace maxWords', setProject: 'name width height fps background', addMedia: 'media', removeMedia: 'media', defineShader: 'def', removeShader: 'kind id',
+  cutRanges: 'ranges through', moveRange: 'from to at through', closeGaps: 'track', addTrack: 'kind id name', updateTrack: 'track name muted hidden position', deleteTrack: 'track', setTransition: 'clip type duration params', addEffect: 'clips type id params enabled', updateEffect: 'clip effect params enabled',
+  removeEffect: 'clip effect', setKeyframes: 'clip prop keys', addCaptions: 'cues words srt style text replace maxWords', setProject: 'name width height fps background', addMedia: 'media', updateMedia: 'media set', removeMedia: 'media', defineShader: 'def', removeShader: 'kind id',
 };
 function known(o: object, allowed: string, what: string, noun = 'field') {
   const list = allowed.split(' '), bad = Object.entries(o).find(([k, v]) => v !== undefined && !list.includes(k));
@@ -38,6 +38,14 @@ function known(o: object, allowed: string, what: string, noun = 'field') {
 /** Catches misspelt fields, which would otherwise be ignored without a word. */
 export function checkFields(o: Op) { const allowed = FIELDS[o.op]; if (allowed) known(o, `op ${allowed}`, o.op); }
 export const checkSettings = (s: object) => known(s, SETTINGS, 'set');
+
+/** What may change about a file. Everything else is a fact about it. */
+export function checkMedia(s: Partial<Media>): Partial<Media> {
+  known(s, 'name words heard language', 'set'); const out: Partial<Media> = {};
+  if (s.name !== undefined) out.name = String(s.name).slice(0, 200) || fail('A file needs a name'); if (s.words !== undefined) out.words = checkWords(s.words); if (s.language !== undefined) out.language = String(s.language).slice(0, 20);
+  if (s.heard !== undefined) out.heard = Array.isArray(s.heard) ? s.heard.map(([a, b], i) => [num(a, `heard[${i}]`, 0), num(b, `heard[${i}]`, 0)] as [number, number]) : fail('heard must be a list of [start, end]');
+  return out;
+}
 
 const TEXT: { [K in keyof TextProps]: (v: unknown, name: string) => unknown } = {
   content: (v, n) => (typeof v === 'string' ? v : fail(`${n} must be text`)), font: v => (FONTS_LIST.includes(v as string) ? v : fail(`No font "${v}". Available: ${FONTS_LIST.join(', ')}`)),
@@ -50,7 +58,7 @@ export function checkText(t: Partial<TextProps>) {
 }
 export function checkWords(list: unknown): Word[] {
   if (!Array.isArray(list)) return fail('words must be a list of {text, start, end}');
-  return list.map((w, i) => { if (typeof w?.text !== 'string') fail(`words[${i}].text must be text`); return { text: w.text, start: num(w.start, `words[${i}].start`), end: num(w.end, `words[${i}].end`) }; });
+  return list.map((w, i) => { if (typeof w?.text !== 'string') fail(`words[${i}].text must be text`); if (typeof w.start !== 'number') fail(`words[${i}].start must be a number`); return { text: w.text, start: num(w.start, `words[${i}].start`), end: num(w.end, `words[${i}].end`) }; });
 }
 
 const param = (q: Param, v: unknown) => (q.type === 'number' ? num(v, q.name, q.min, q.max) : q.type === 'color' ? color(v, q.name) : bool(v, q.name));

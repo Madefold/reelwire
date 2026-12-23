@@ -1,5 +1,5 @@
 import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
-import { EASES, LIMITS, checkFields, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
+import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader } from './registry.ts';
 import { copyClip, halves, isCaption, slice, squeeze, titleOf } from './slice.ts';
@@ -30,6 +30,7 @@ export type Op =
   | { op: 'duplicateClips'; clips: string[]; at?: number }
   | { op: 'pasteClips'; clips: { clip: Clip; track: string }[]; at?: number; fps?: number }
   | { op: 'cutRanges'; ranges: [number, number][]; through?: string[] }
+  | { op: 'moveRange'; from: number; to: number; at: number; through?: string[] }
   | { op: 'closeGaps'; track: string }
   | { op: 'addTrack'; kind: 'visual' | 'audio'; id?: string; name?: string }
   | { op: 'updateTrack'; track: string; name?: string; muted?: boolean; hidden?: boolean; position?: number }
@@ -42,6 +43,7 @@ export type Op =
   | { op: 'addCaptions'; cues?: Cue[]; words?: Word[]; srt?: string; style?: string; text?: Partial<TextProps>; replace?: boolean; maxWords?: number }
   | { op: 'setProject'; name?: string; width?: number; height?: number; fps?: number; background?: string }
   | { op: 'addMedia'; media: Media }
+  | { op: 'updateMedia'; media: string; set: Partial<Pick<Media, 'name' | 'words' | 'heard' | 'language'>> }
   | { op: 'removeMedia'; media: string }
   | { op: 'defineShader'; def: ShaderDef }
   | { op: 'removeShader'; kind: ShaderKind; id: string };
@@ -355,6 +357,19 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       }) }));
       return done(dropEmpty({ ...p, tracks }, p));
     }
+    case 'moveRange': {
+      const total = projectFrames(p), a = Math.max(0, fr(p, num(o.from, 'from'))), b = Math.min(total, fr(p, num(o.to, 'to'))), at = Math.max(0, Math.min(total, fr(p, num(o.at, 'at')))), through = new Set(o.through);
+      if (b <= a) fail('The range has no length'); if (at > a && at < b) fail('at must be outside of the range that moves'); if (at === a || at === b) return done(p);
+      // Two stretches that touch change places. Nothing else on the timeline moves.
+      const [x, y, z] = at < a ? [at, a, b] : [a, b, at], by = (f: number) => (f < x || f >= z ? 0 : f < y ? z - y : x - y);
+      return done({ ...p, tracks: p.tracks.map(t => { const clips = t.clips.flatMap(c => {
+        if (through.has(c.id) || clipEnd(c) <= x || c.start >= z || (c.type !== 'video' && c.type !== 'audio' && c.start <= x && clipEnd(c) >= z)) return [c];
+        // Music that is longer than what moves plays on under it.
+        if (c.type === 'audio' && c.start <= x && clipEnd(c) >= z && !p.media.find(m => m.id === c.mediaId)?.words?.length) return [c];
+        let parts: Clip[] = [c]; for (const cut of [x, y, z]) parts = parts.flatMap(k => { if (cut <= k.start || cut >= clipEnd(k)) return [k]; const [l, r] = halves(p, k, cut - k.start, newId('c'), isCaption(k, t.id)); return !l || !r ? [k] : [l, r]; });
+        return parts.map(k => ({ ...k, start: k.start + by(k.start) }));
+      }).sort((m, n) => m.start - n.start); return { ...t, clips: clips.map((c, i) => (clips[i + 1] && clipEnd(c) > clips[i + 1].start ? { ...c, duration: clips[i + 1].start - c.start } : c)).filter(c => c.duration > 0) }; }) });
+    }
     case 'closeGaps': {
       let at = 0;
       return done(setTrack(p, getTrack(p, o.track).id, getTrack(p, o.track).clips.map(c => { const k = { ...c, start: at }; at += c.duration; return k; })));
@@ -442,6 +457,7 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       return done(q);
     }
     case 'addMedia': if (p.media.some(m => m.id === o.media.id)) fail('That media is already here'); created.push(o.media.id); return done({ ...p, media: [...p.media, o.media] });
+    case 'updateMedia': { const m = p.media.find(m => m.id === o.media) ?? fail(`No media "${o.media}"`), set = checkMedia(o.set ?? {}); return done({ ...p, media: p.media.map(x => (x === m ? { ...m, ...set } : x)) }); }
     case 'removeMedia': {
       if (!p.media.some(m => m.id === o.media)) fail(`No media "${o.media}"`);
       return done({ ...p, media: p.media.filter(m => m.id !== o.media), tracks: p.tracks.map(t => ({ ...t, clips: t.clips.filter(c => c.mediaId !== o.media) })) });
