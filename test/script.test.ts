@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { History } from '../src/core/history.ts';
 import { applyOps, type Op } from '../src/core/ops.ts';
 import { cleanUp, correct, cutWords, find, isFiller, moveWords, paragraphs, playsOn, said, type Said } from '../src/core/script.ts';
 import { clipEnd, projectFrames, type Project, type Word } from '../src/core/types.ts';
@@ -111,3 +112,9 @@ describe('correcting and finding', () => {
   it('groups words into paragraphs that end where a thought ends', () => { const w = speak(Array.from({ length: 40 }, (_, i) => `Word${i} goes here now.`).join(' ').replace('Word20', 'Word20')), list: Said[] = w.map((x, i) => ({ ...x, clip: 'A', media: 'v', i })), g = paragraphs(list); expect(g[0][0]).toBe(0); expect(g.at(-1)![1]).toBe(list.length); for (const [a, b] of g) { expect(b - a).toBeLessThan(130); expect(list[b - 1].text.endsWith('.')).toBe(true); } });
 });
 it('a refused operation changes nothing', () => { const p = talk('a b'); expect(() => applyOps(p, [{ op: 'moveRange', from: 5, to: 5, at: 0 }])).toThrow(); expect(clipEnd(clip(p, 'A'))).toBe(600); });
+
+it('undo never takes away what was heard in a file', () => {
+  const h = new History(base()); h.run([{ op: 'addClip', id: 'A', media: 'v' }], 'Add'); h.run([{ op: 'updateClips', clips: ['A'], set: { volume: 0.5 } }], 'Volume'); h.undo(); h.learn('v', { words: speak('one two'), heard: [[0, 1]], language: 'en' });
+  expect(text(h.project)).toBe('one two'); h.redo(); expect(text(h.project)).toBe('one two'); expect(h.past.length).toBe(2); h.run(correct(h.project, 0, 'won'), 'Correct'); expect(text(h.project)).toBe('won two'); h.undo(); expect(text(h.project)).toBe('one two'); h.undo(); h.undo(); expect(h.project.media[0].words?.length).toBe(2); expect(h.past.length).toBe(0);
+  expect(h.future.map(e => e.after.media[0].language)).toEqual(['en', 'en', 'en']);
+});

@@ -1,5 +1,5 @@
 import { applyOps, type Op } from './ops.ts';
-import type { Project } from './types.ts';
+import type { Media, Project } from './types.ts';
 
 export interface HistoryEntry { id: number; label: string; by: string; at: number; before: Project; after: Project }
 
@@ -25,6 +25,12 @@ export class History {
     return created;
   }
   private mergeKey?: string;
+  /** What was found out about a file belongs to every moment of the history, so undo never takes it away. */
+  learn(media: string, facts: Partial<Pick<Media, 'words' | 'heard' | 'language'>>) {
+    const m = applyOps(this.project, [{ op: 'updateMedia', media, set: facts }]).project.media.find(x => x.id === media)!, seen = new Map<Project, Project>();
+    const on = (p: Project) => { let q = seen.get(p); if (!q) seen.set(p, (q = { ...p, media: p.media.map(x => (x.id === media ? { ...x, words: m.words, heard: m.heard, language: m.language } : x)) })); return q; }, all = (l: HistoryEntry[]) => l.map(e => ({ ...e, before: on(e.before), after: on(e.after) }));
+    this.past = all(this.past); this.future = all(this.future); this.project = on(this.project);
+  }
   undo(): HistoryEntry | null { const e = this.past.pop(); if (!e) return null; this.future.push(e); this.project = e.before; this.mergeKey = undefined; return e; }
   redo(): HistoryEntry | null { const e = this.future.pop(); if (!e) return null; this.past.push(e); this.project = e.after; this.mergeKey = undefined; return e; }
   /** Undoes back to just before the given entry. */

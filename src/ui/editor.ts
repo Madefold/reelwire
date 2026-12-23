@@ -9,6 +9,8 @@ import { FONT_FILES } from './fonts.ts';
 import { addFiles, type Incoming, type Placing } from './importing.ts';
 import * as store from './storage.ts';
 
+/** The engine never needs the words of a file, and an hour of them is a lot to send. */
+const lean = (p: Project): Project => (p.media.some(m => m.words) ? { ...p, media: p.media.map(({ words: _, heard: __, ...m }) => m) } : p);
 const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href }));
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
@@ -18,7 +20,7 @@ export interface Question { title: string; text?: string; action: string; bad?: 
 export interface Made { name: string; url: string; result: ExportResult }
 export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
-export type LibTab = 'media' | 'text' | 'transitions' | 'effects' | 'captions';
+export type LibTab = 'media' | 'script' | 'text' | 'transitions' | 'effects' | 'captions';
 export type Dialog = 'export' | 'connect' | 'keys' | null;
 
 /** All editor state outside React. Components read slices of it with useEd. */
@@ -73,7 +75,7 @@ export class Editor {
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   onFrame(f: (n: number) => void) { this.ticks.add(f); f(this.frame); return () => { this.ticks.delete(f); }; }
   onBoxes(f: () => void) { this.boxed.add(f); return () => { this.boxed.delete(f); }; }
-  set(patch: Partial<Pick<Editor, 'side' | 'lib' | 'dialog' | 'magnet' | 'snap'>>) { Object.assign(this, patch); if (patch.magnet !== undefined) localStorage.setItem('reelwire.magnet', patch.magnet ? '1' : '0'); if (patch.snap !== undefined) localStorage.setItem('reelwire.snap', patch.snap ? '1' : '0'); this.emit(); }
+  set(patch: Partial<Pick<Editor, 'side' | 'lib' | 'dialog' | 'magnet' | 'snap' | 'alike'>>) { Object.assign(this, patch); if (patch.magnet !== undefined) localStorage.setItem('reelwire.magnet', patch.magnet ? '1' : '0'); if (patch.snap !== undefined) localStorage.setItem('reelwire.snap', patch.snap ? '1' : '0'); this.emit(); }
   emit() { for (const f of this.subs) f(); }
   private setFrame(f: number) { this.frame = f; for (const t of this.ticks) t(f); }
 
@@ -82,7 +84,7 @@ export class Editor {
     if (!this.back) {
       this.back = new Engine();
       this.back.onevent = e => { if (e.ev === 'progress') { const j = this.jobs.get(e.job); if (j) { j.done = e.done; this.emit(); } } else if (e.ev === 'error') this.toast(e.message, true); };
-      void this.back.call('fonts', abs); for (const [id, f] of this.files) void this.back.call('file', id, f); void this.back.call('project', this.project);
+      void this.back.call('fonts', abs); for (const [id, f] of this.files) void this.back.call('file', id, f); void this.back.call('project', lean(this.project));
     }
     return this.back;
   }
@@ -99,11 +101,12 @@ export class Editor {
     // Starting something else, such as dragging a title that is still being typed, keeps what was already there.
     if (this.pending && this.pending.label !== label) this.commit();
     try { this.pending = { ops, label, project: applyOps(this.history.project, ops).project }; } catch { return; }
-    if (!this.drawing) this.drawing = requestAnimationFrame(() => { this.drawing = 0; void this.view.call('project', this.project, this.playing ? undefined : show ?? this.frame); });
+    if (!this.drawing) this.drawing = requestAnimationFrame(() => { this.drawing = 0; void this.view.call('project', lean(this.project), this.playing ? undefined : show ?? this.frame); });
     // At once, not on the next picture: a text box that lags behind its own value loses letters.
     this.emit();
   }
-  commit() { const d = this.pending; if (!d) return; this.pending = null; if (!this.do(d.ops, d.label)) this.changed(); }
+  /** Records what was drafted. `more` goes along in the same step. */
+  commit(more: Op[] = []) { const d = this.pending; if (!d) return; this.pending = null; if (!this.do([...d.ops, ...more], d.label)) this.changed(); }
   discard() { if (!this.pending) return; this.pending = null; this.changed(); }
   /** For buttons: shows refusals as a message instead of throwing. */
   do(ops: Op[], label: string, merge?: string): string[][] | null { try { return this.run(ops, label, 'you', merge); } catch (e) { this.toast((e as OpError).plain ?? (e as Error).message, true); return null; } }
@@ -120,10 +123,13 @@ export class Editor {
     const p = this.project; this.selection = this.selection.filter(id => findClip(p, id));
     if (p.fps !== this.rate) { this.setFrame(Math.round((this.frame * p.fps) / this.rate)); this.rate = p.fps; } // The orange line stays at the same moment.
     if (this.frame > Math.max(0, this.length - 1)) this.setFrame(Math.max(0, this.length - 1));
-    void this.view.call('project', p, this.playing ? undefined : this.frame); if (this.back) void this.back.call('project', p);
+    void this.view.call('project', lean(p), this.playing ? undefined : this.frame); if (this.back) void this.back.call('project', lean(p));
     if (this.playing) this.replay();
-    clearTimeout(this.saving); this.saving = setTimeout(() => void this.save(), 400); this.emit();
+    this.saveSoon(); this.emit();
   }
+  private saveSoon() { clearTimeout(this.saving); this.saving = setTimeout(() => void this.save(), 400); }
+  /** Words that were heard in a file. This is no step of its own: undo leaves it alone. */
+  learn(media: string, facts: Parameters<History['learn']>[1]) { this.history.learn(media, facts); if (this.pending) this.pending.project = applyOps(this.history.project, this.pending.ops).project; this.saveSoon(); this.emit(); }
   async save() { clearTimeout(this.saving); if (!this.project.media.length && !this.length && !this.history.past.length) return; try { await store.saveProject(this.project); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', this.project.id); } catch (e) { this.toast(`Could not save: ${(e as Error).message}`, true); } }
   select(ids: string[], tab = false) { if (ids.join() !== this.selection.join()) this.commit(); this.selection = ids; if (ids.length && tab) this.side = 'adjust'; this.emit(); }
   toast(text: string, bad = false, action?: Toast['action']) { if (this.toasts.some(t => t.text === text)) return; const t = { id: ++this.n, text, bad, action }; this.toasts = [...this.toasts.slice(-3), t]; this.emit(); setTimeout(() => this.dismiss(t.id), bad || action ? 9000 : 5000); }
@@ -154,7 +160,7 @@ export class Editor {
     this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
     await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
-    void this.view.call('project', p, 0); if (this.back) void this.back.call('project', p); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
+    void this.view.call('project', lean(p), 0); if (this.back) void this.back.call('project', lean(p)); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
   async create() { await this.save(); await this.load(emptyProject()); void store.sweepMedia([]); }
   private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }
@@ -168,12 +174,18 @@ export class Editor {
       void this.work.call('strip', m.id, n, 54, true).then(r => show(r.strip)).then(() => this.work.call('strip', m.id, n, 54)).then(r => { show(r.strip); void this.view.glance(m.id, r.glances); }).catch(() => {});
     }
     if (m.kind === 'image') void createImageBitmap(f, { resizeHeight: 54 }).then(b => { this.strips.set(m.id, [b]); this.emit(); }).catch(() => {});
-    if (m.kind === 'audio' || m.hasAudio) void this.work.call('levels', m.id).then(l => { this.levels.set(m.id, l); this.emit(); }).catch(() => {});
+    if (m.kind === 'audio' || m.hasAudio) { const l = this.work.call('levels', m.id).then(l => { if (this.files.has(m.id)) this.levels.set(m.id, l); this.emit(); }).catch(() => {}).finally(() => this.measuring.delete(l)); this.measuring.add(l); }
   }
+  private measuring = new Set<Promise<void>>();
+  /** Waits until the loudness of every file is known. */
+  async measured() { await Promise.all(this.measuring); }
   addFiles(files: Incoming[], o?: Placing): Promise<Media[]> { return addFiles(this, files, o); }
 
   // --- actions shared by buttons and keys ---------------------------------------------------------------------------
   get mainId() { return this.project.tracks.find(t => t.kind === 'visual')?.id; }
+  /** Captions look alike, so what changes one of them changes them all. */
+  alike = true;
+  kin(ids: string[]): string[] { const all = this.project.tracks.find(t => t.id === 'captions')?.clips; return this.alike && all && ids.some(id => all.some(c => c.id === id)) ? [...new Set([...ids, ...all.map(c => c.id)])] : ids; }
   isMain(id: string) { return findClip(this.project, id)?.track.id === this.mainId; }
   time(f = this.frame) { return f / this.project.fps; }
   /** The clip a click in the library acts on: the selection, or what is under the playhead. */
@@ -196,7 +208,7 @@ export class Editor {
   propOps(c: Clip, v: Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume', number>>): Op[] {
     const set: Record<string, number> = {}, ops: Op[] = [], t = Math.max(0, Math.min(c.duration / this.project.fps, Math.round((this.time() - c.start / this.project.fps) * 1000) / 1000));
     for (const [k, n] of Object.entries(v)) { const keys = c.keyframes[k]; if (keys?.length) ops.push({ op: 'setKeyframes', clip: c.id, prop: k, keys: [...keys.filter(q => Math.abs(q.t - t) > 0.5 / this.project.fps), { t, v: n!, ease: 'inOut' }] }); else set[k] = n!; }
-    if (Object.keys(set).length) ops.push({ op: 'updateClips', clips: [c.id], set }); return ops;
+    if (Object.keys(set).length) ops.push({ op: 'updateClips', clips: this.kin([c.id]), set }); return ops;
   }
 
   // --- playback ---------------------------------------------------------------------------------------------------

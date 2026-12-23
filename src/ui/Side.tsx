@@ -3,6 +3,7 @@ import { sample } from '../core/evaluate.ts';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
 import type { ClipSettings, Op } from '../core/ops.ts';
+import { writeCaption } from '../core/script.ts';
 import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
 import { HOSTED, NAMES, agent, type Message } from './agent.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
@@ -23,8 +24,8 @@ export function Side() {
 
 // --- adjust ----------------------------------------------------------------------------------------------------------
 function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec"><h3>{title}{extra}</h3>{children}</section>; }
-const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft(ed.step([{ op: 'updateClips', clips: ids, set }]), label);
-const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do(ed.step([{ op: 'updateClips', clips: ids, set }]), label);
+const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
+const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
 const commit = () => ed.commit();
 
 function Adjust() {
@@ -55,7 +56,7 @@ function Adjust() {
 
 /** An animatable value. The diamond adds or removes a keyframe at the playhead. */
 function Prop({ c, ids, name, label, ...r }: { c: Clip; ids: string[]; name: 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume'; label: string; min: number; max: number; step?: number; scale?: number; unit?: string; reset?: number }) {
-  const draft = (v: number) => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ids, set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`);
+  const draft = (v: number) => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ed.kin(ids), set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`);
   return <AnimatedSlider c={c} name={name} base={c[name]} label={label} draft={draft} single={ids.length === 1} {...r} />;
 }
 
@@ -90,17 +91,20 @@ function AnimatedSlider({ c, name, base, label, draft, single, ...r }: AnimatedP
     <button type="button" className={`kf ${here ? 'on' : animated ? 'some' : ''}`} aria-label={`${here ? 'Remove' : 'Add'} ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
 }
 
+/** Fonts that come in several weights: from, to and the steps between. */
+const WEIGHTS: Record<string, [number, number, number]> = { Inter: [100, 900, 50], Montserrat: [100, 900, 50], 'Instrument Sans': [400, 700, 50], Poppins: [500, 800, 300] };
 const SPOKEN: { id: Spoken; name: string }[] = [{ id: 'color', name: 'Coloured word' }, { id: 'box', name: 'Box behind it' }, { id: 'grow', name: 'Small jump' }, { id: 'fill', name: 'All words so far' }, { id: 'appear', name: 'Words appear' }];
 function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
-  const t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text');
+  const e = useEd(), t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text'), caption = findClip(e.project, ids[0])?.track.id === 'captions', weights = WEIGHTS[t.font];
   return (
     <Section title="Text">
-      {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={e => d({ content: e.target.value })} onBlur={commit} />}
-      <Select label="Style" value="" placeholder="Apply a style" options={TEXT_STYLES.map(x => ({ id: x.id, name: x.name }))} onChange={v => setAll(ids, { textStyle: v }, 'Apply text style')} />
+      {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={x => ed.draft([{ op: 'updateClips', clips: ids, set: { text: { content: x.target.value } } }], 'Edit text')} onBlur={x => ed.commit(caption ? writeCaption(ed.history.project, ids[0], x.target.value).slice(1) : [])} />}
+      {caption && <div className="field"><label title="The look and the place of all captions, not only of this one">All captions</label><Toggle label="Change all captions together" on={e.alike} onChange={v => e.set({ alike: v })} /></div>}
+      <Select label="Style" value="" placeholder="Apply a style" options={TEXT_STYLES.filter(x => !!x.words === caption).map(x => ({ id: x.id, name: x.name }))} onChange={v => setAll(ids, { textStyle: v }, 'Apply text style')} />
       <Select label="Font" value={t.font} options={FONTS_LIST.map(f => ({ id: f, name: f, style: { fontFamily: `"${f}"` } }))} onChange={v => s({ font: v })} />
       <div className="field checks"><label>Capitals</label><Toggle label="Capitals" on={t.uppercase} onChange={v => s({ uppercase: v })} /><label>Italic</label><Toggle label="Italic" on={t.italic} onChange={v => s({ italic: v })} /><label>Shadow</label><Toggle label="Shadow" on={t.shadow} onChange={v => s({ shadow: v })} /></div>
       <Slider label="Size" value={t.size} min={1} max={40} step={0.1} digits={1} onDraft={v => d({ size: v })} onCommit={commit} />
-      {(t.font === 'Inter' || t.font === 'Instrument Sans') && <Slider label="Weight" value={t.weight} min={t.font === 'Inter' ? 100 : 400} max={t.font === 'Inter' ? 900 : 700} step={50} onDraft={v => d({ weight: v })} onCommit={commit} />}
+      {weights && <Slider label="Weight" value={t.weight} min={weights[0]} max={weights[1]} step={weights[2]} onDraft={v => d({ weight: v })} onCommit={commit} />}
       <Color label="Colour" value={t.color} onDraft={v => d({ color: v })} onCommit={commit} />
       <Color label="Box" clear value={t.background} onDraft={v => d({ background: v })} onCommit={commit} off={{ set: on => s({ background: on ? '#000000b8' : null }) }} />
       <Color label="Spoken word" value={t.highlight} onDraft={v => d({ highlight: v })} onCommit={commit} off={{ set: on => s({ highlight: on ? '#ffd84a' : null }) }} />

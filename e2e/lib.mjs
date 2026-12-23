@@ -1,17 +1,21 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-/** Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile. */
-export async function start({ port = 4799, home, viewport = { width: 1440, height: 900 }, page = true } = {}) {
+/**
+ * Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile.
+ * With `models` the speech models that were downloaded stay for the next time. They belong to the address, so use the same port.
+ */
+export async function start({ port = 4799, home, viewport = { width: 1440, height: 900 }, page = true, models = false, args = [] } = {}) {
   const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright'), dir = mkdtempSync(join(tmpdir(), 'reelwire-e2e-')), H = home ?? join(dir, 'home'), url = `http://localhost:${port}`;
   const bridge = spawn(process.execPath, ['dist/bridge/cli.js', '--no-open'], { env: { ...process.env, REELWIRE_PORT: String(port), REELWIRE_HOME: H, REELWIRE_NO_OPEN: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${url}/health`)).ok) break; } catch { await new Promise(r => setTimeout(r, 100)); } }
   if (!page) return { url, port, home: H, dir, bridge, close: async () => { bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
-  const ctx = await chromium.launchPersistentContext(join(dir, 'profile'), { channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl'], ignoreDefaultArgs: ['--disable-gpu'], viewport, acceptDownloads: true });
+  const ctx = await chromium.launchPersistentContext(models ? resolve(process.env.REELWIRE_TEST_MODELS ?? 'e2e/models', String(port)) : join(dir, 'profile'), { channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', ...args], ignoreDefaultArgs: ['--disable-gpu'], viewport, acceptDownloads: true });
   const p = ctx.pages()[0] ?? await ctx.newPage(), errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading);
+  if (models) { await p.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); const root = await navigator.storage.getDirectory(); for await (const n of root.keys()) await root.removeEntry(n, { recursive: true }).catch(() => {}); }); await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading); }
   return { url, port, home: H, dir, bridge, ctx, p, errors, close: async () => { await ctx.close(); bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
 }
 

@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { formatSrt } from '../core/captions.ts';
+import { useEffect, useState } from 'react';
 import { TEXT_STYLES, listShaders } from '../core/registry.ts';
 import { defaultParams, sourceFrames, type Op } from '../core/ops.ts';
-import { clipEnd, emptyProject, type Clip, type Project, type ShaderDef } from '../core/types.ts';
+import { emptyProject, type Clip, type Project, type ShaderDef } from '../core/types.ts';
 import { MIME, addItem, applyShader, cutNear, dragging, pickFiles, type Item } from './actions.ts';
 import { NAMES, agent } from './agent.ts';
-import { Bitmap, IconButton, Select } from './controls.tsx';
+import { Bitmap, IconButton } from './controls.tsx';
 import { ed, saveAs, timecode, useEd, type LibTab } from './editor.ts';
 import { Icon } from './icons.tsx';
-import { transcribe } from './speech.ts';
+import { TextTile } from './looks.tsx';
+import { CaptionTab } from './speech/Captions.tsx';
 
 const TABS: { id: LibTab; name: string }[] = [{ id: 'media', name: 'Media' }, { id: 'text', name: 'Text' }, { id: 'transitions', name: 'Transitions' }, { id: 'effects', name: 'Effects' }, { id: 'captions', name: 'Captions' }];
 const drag = (item: Item) => ({ draggable: true, onDragStart: (e: React.DragEvent) => { dragging.item = item; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData(MIME, item.kind); }, onDragEnd: () => { dragging.item = null; } });
@@ -42,10 +42,8 @@ function MediaTab() {
   );
 }
 
-const cssFont = (f: string) => `"${f}", sans-serif`;
 function TextTab() {
-  return <><p className="note">Click to add at the orange line, or drag to the timeline.</p><div className="styles">{TEXT_STYLES.map(s => { const t = s.text; return (
-    <button type="button" key={s.id} {...drag({ kind: 'text', style: s.id })} onClick={() => addItem({ kind: 'text', style: s.id })}><span style={{ fontFamily: cssFont(t.font ?? 'Inter'), fontWeight: t.weight, fontStyle: t.italic ? 'italic' : undefined, textTransform: t.uppercase ? 'uppercase' : undefined, color: t.color, background: t.background ?? undefined, padding: t.background ? '2px 7px' : undefined, borderRadius: 3, fontSize: s.id === 'caption-box' ? 12.5 : s.id === 'handwritten' ? 20 : Math.max(13, Math.min(24, 8.5 + (t.size ?? 9) * 1.0)), ...(t.strokeWidth ? { WebkitTextStroke: '3px #000', paintOrder: 'stroke fill' } : {}) }}>{s.id === 'caption' ? <>Say it <b style={{ color: t.highlight ?? undefined, fontWeight: 'inherit' }}>loud</b></> : s.id === 'caption-box' ? 'Boxed text' : s.name}</span></button>); })}</div>
+  return <><p className="note">Click to add at the orange line, or drag to the timeline.</p><div className="styles">{TEXT_STYLES.filter(s => !s.words).map(s => <TextTile key={s.id} s={s} drag={drag({ kind: 'text', style: s.id })} onClick={() => addItem({ kind: 'text', style: s.id })} />)}</div>
     <h3>Layers</h3><button type="button" className="btn wide" {...drag({ kind: 'adjustment' })} onClick={() => addItem({ kind: 'adjustment' })}><Icon name="effects" />Adjustment layer</button><p className="note">Effects on this layer change everything below it.</p></>;
 }
 
@@ -99,27 +97,4 @@ function importPack() {
 function ShaderTab({ kind }: { kind: 'effect' | 'transition' }) {
   const e = useEd(), t = kind === 'effect' ? ed.target() : cutNear(), custom = e.project.extensions.filter(x => x.kind === kind);
   return <><p className="note">{kind === 'effect' ? (t ? <>Click to put one on <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Click to use one at the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{custom.length > 0 && <button type="button" className="btn small" onClick={() => saveAs(new Blob([JSON.stringify(custom, null, 2)], { type: 'application/json' }), `reelwire-${kind}s.json`)}>Save custom {kind}s</button>}</div></>;
-}
-
-const LANGS = [{ id: 'auto', name: 'Auto detect' }, { id: 'en', name: 'English' }, { id: 'hi', name: 'Hindi' }, { id: 'es', name: 'Spanish' }, { id: 'fr', name: 'French' }, { id: 'de', name: 'German' }, { id: 'pt', name: 'Portuguese' }, { id: 'it', name: 'Italian' }, { id: 'ta', name: 'Tamil' }, { id: 'te', name: 'Telugu' }, { id: 'bn', name: 'Bengali' }, { id: 'mr', name: 'Marathi' }, { id: 'ar', name: 'Arabic' }, { id: 'zh', name: 'Chinese' }, { id: 'ja', name: 'Japanese' }, { id: 'ko', name: 'Korean' }, { id: 'ru', name: 'Russian' }];
-const CAPS = TEXT_STYLES.filter(s => ['caption', 'caption-box', 'headline', 'terminal'].includes(s.id)).map(s => ({ id: s.id, name: s.name }));
-function CaptionTab() {
-  const e = useEd(), p = e.project, [lang, setLang] = useState('auto'), [style, setStyle] = useState('caption'), [model, setModel] = useState(localStorage.getItem('reelwire.speech') ?? 'fast'), job = [...e.jobs.values()].find(j => j.kind === 'transcribe' && j.state === 'running'), clips = p.tracks.find(t => t.id === 'captions')?.clips ?? [], list = useRef<HTMLDivElement>(null);
-  const start = () => { const j = transcribe({ captions: true, style, accurate: model === 'accurate', language: lang === 'auto' ? undefined : lang }); j.promise.then(() => ed.toast('Captions are on the timeline.'), (err: Error) => { if (err.message !== 'Cancelled') ed.toast(err.message, true); }); };
-  useEffect(() => ed.onFrame(f => { const el = list.current; if (!el) return; for (const r of el.children as HTMLCollectionOf<HTMLElement>) r.classList.toggle('now', +r.dataset.a! <= f && +r.dataset.z! > f); }), [clips]);
-  return (
-    <>
-      <Select label="Language" value={lang} options={LANGS} onChange={v => { setLang(v); if (v !== 'auto' && v !== 'en') setModel('accurate'); }} /><Select label="Accuracy" value={model} options={[{ id: 'fast', name: 'Quick' }, { id: 'accurate', name: 'Better, slower' }]} onChange={v => { setModel(v); localStorage.setItem('reelwire.speech', v); }} /><Select label="Style" value={style} options={CAPS} onChange={v => { setStyle(v); if (clips.length) ed.do([{ op: 'updateClips', clips: clips.map(c => c.id), set: { textStyle: v } }], 'Change caption style'); }} />
-      {job ? <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? `Listening, ${Math.round(job.done * 100)}%`}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div> : <button type="button" className={`btn wide ${clips.length ? '' : 'primary'}`} disabled={!e.length} onClick={start}><Icon name="captions" />{clips.length ? 'Start over (replaces these)' : 'Make captions from speech'}</button>}
-      <div className="row-btns"><button type="button" className="btn small" onClick={() => void pickFiles()}>Import SRT</button><button type="button" className="btn small" disabled={!clips.length} onClick={() => saveAs(new Blob([formatSrt(clips.map(c => ({ start: c.start / p.fps, end: clipEnd(c) / p.fps, text: c.text!.content })))], { type: 'application/x-subrip' }), `${p.name}.srt`)}>Save SRT</button></div>
-      {!clips.length && <p className="note">Speech is turned into text on this computer. The first time downloads a speech model: about 80 MB for Quick, 250 MB for Better. Better helps with names and with languages other than English.</p>}
-      <div className="cues" ref={list}>{clips.map(c => <div key={c.id} data-a={c.start} data-z={clipEnd(c)}><button type="button" onClick={() => { ed.seek(c.start); ed.select([c.id]); }}>{timecode(c.start, p.fps).slice(0, 5)}</button><Cue c={c} /></div>)}</div>
-    </>
-  );
-}
-function Cue({ c }: { c: Clip }) {
-  const now = c.text!.content, [v, set] = useState(now); useEffect(() => { if (now) set(now); }, [now]);
-  const save = () => { if (v.trim()) ed.commit(); else { ed.discard(); ed.do([{ op: 'deleteClips', clips: [c.id] }], 'Delete caption'); } };
-  // Selecting on focus keeps "the highlighted caption" and "what Delete acts on" the same thing.
-  return <textarea rows={1} value={v} aria-label="Caption text" onChange={e => { set(e.target.value); if (e.target.value.trim()) ed.draft([{ op: 'updateClips', clips: [c.id], set: { text: { content: e.target.value } } }], 'Edit caption'); }} onFocus={() => { ed.select([c.id]); if (ed.frame < c.start || ed.frame >= clipEnd(c)) ed.seek(c.start); }} onBlur={save} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); } }} />;
 }

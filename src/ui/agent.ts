@@ -4,7 +4,7 @@ import { newId, findClip, type ShaderDef } from '../core/types.ts';
 import type { Content, FromEditor, Provider, ProviderInfo, RunEvent, ToEditor, ToolResult } from '../shared/tools.ts';
 import { ed, type Job } from './editor.ts';
 import { SUBTITLES, addSubtitles } from './importing.ts';
-import { transcribe } from './speech.ts';
+import { transcribe } from './speech/speech.ts';
 import { dropMedia, storeMedia } from './storage.ts';
 
 export interface Message { id: number; from: 'you' | 'agent'; text: string; tools: string[]; state?: 'running' | 'error' | 'stopped' }

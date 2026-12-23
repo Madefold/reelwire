@@ -43,7 +43,7 @@ export function App() {
   const files = (d: React.DragEvent) => !dragging.item && d.dataTransfer.types.includes('Files');
   const resize = (ev: React.PointerEvent) => { ev.preventDefault(); const y = ev.clientY, h = height; let now = h; const m = (q: PointerEvent) => { now = Math.max(170, Math.min(innerHeight - 330, h + y - q.clientY)); setHeight(now); }, up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); localStorage.setItem('reelwire.timeline', String(now)); }; addEventListener('pointermove', m); addEventListener('pointerup', up); };
   return (
-    <div className="app" style={{ '--tl': `${height}px` } as React.CSSProperties} onDragEnter={d => { if (files(d)) { depth.current++; setOver(true); } }} onDragLeave={d => { if (files(d) && --depth.current <= 0) { depth.current = 0; setOver(false); } }} onDragOver={d => { if (files(d)) d.preventDefault(); }}
+    <div className="app" data-lib={e.lib} style={{ '--tl': `${height}px` } as React.CSSProperties} onDragEnter={d => { if (files(d)) { depth.current++; setOver(true); } }} onDragLeave={d => { if (files(d) && --depth.current <= 0) { depth.current = 0; setOver(false); } }} onDragOver={d => { if (files(d)) d.preventDefault(); }}
       onDrop={d => { if (!files(d)) return; d.preventDefault(); depth.current = 0; setOver(false); void ed.addFiles([...d.dataTransfer.files].map(f => ({ name: f.name, file: f }))); }}>
       <TopBar /><Library /><Stage /><Side />
       <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline />

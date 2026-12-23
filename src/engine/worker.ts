@@ -3,7 +3,7 @@ import { evaluate } from '../core/evaluate.ts';
 import { defaultParams } from '../core/ops.ts';
 import { projectFrames, type Media, type Project, type ShaderDef } from '../core/types.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
-import { GLANCE, MediaPool, openFile, type Small } from './media.ts';
+import { AudioReader, GLANCE, MediaPool, openFile, type Small } from './media.ts';
 import { Mixer } from './mixer.ts';
 import { Renderer } from './renderer.ts';
 import { fontArrived, privateName } from './text.ts';
@@ -77,6 +77,10 @@ function otherLetters(p: Project) {
 const inTurn = <T>(fn: () => Promise<T>): Promise<T> => { const r = busy.then(() => fontsReady).then(fn, fn); busy = r.catch(() => {}); return r; };
 const cancels = new Map<number, { cancelled: boolean }>();
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
+
+let ear: { id: string; reader: AudioReader } | null = null, rest: ReturnType<typeof setTimeout> | undefined;
+/** Takes away what is too high for 16,000 values a second. Otherwise it would come back as noise. */
+const LOW = (() => { const edge = 24, at = Array.from({ length: 2 * edge + 1 }, (_, i) => { const x = i - edge, s = x ? Math.sin((Math.PI * x * 0.92) / 3) / (Math.PI * x) : 0.92 / 3; return s * (0.5 + 0.5 * Math.cos((Math.PI * x) / (edge + 1))); }), all = at.reduce((n, v) => n + v, 0); return { edge, at: Float32Array.from(at, v => v / all) }; })();
 
 const api = {
   async fonts(list: FontFile[]) {
@@ -192,11 +196,11 @@ const api = {
     for (let s = from; s < to - 1e-6; s += 5) { const n = Math.round(Math.min(5, to - s) * 48000), [l, r] = await m.mix(p, Math.round(s * 48000), n); for (let a = 0; a < n && i < out.length; a += 960, i++) { let e = 0; const b = Math.min(n, a + 960); for (let k = a; k < b; k++) e += l[k] * l[k] + r[k] * r[k]; out[i] = Math.sqrt(e / 2 / (b - a)); } }
     m.reset(); return out;
   }),
-  /** Mono 16 kHz sound of the whole timeline, for speech recognition. */
-  speech: (from: number, to: number) => inTurn(async () => {
-    const p = need(), m = new Mixer(pool), out = new Float32Array(Math.ceil((to - from) * 16000)); const solo: Project = p;
-    for (let s = from; s < to; s += 5) { const n = Math.round(Math.min(5, to - s) * 48000), [l, r] = await m.mix(solo, Math.round(s * 48000), n), o = Math.round((s - from) * 16000); for (let i = 0; i + 2 < n; i += 3) if (o + i / 3 < out.length) out[o + i / 3] = (l[i] + l[i + 1] + l[i + 2] + r[i] + r[i + 1] + r[i + 2]) / 6; }
-    m.reset(); return out;
+  /** A stretch of one file as mono sound with 16,000 values a second, which is what speech models want. */
+  voice: (id: string, from: number, to: number) => inTurn(async () => {
+    if (ear?.id !== id) { ear?.reader.close(); ear = { id, reader: new AudioReader(pool, id) }; } const { reader } = ear, out = new Float32Array(Math.max(0, Math.floor((to - from) * 16000))), n = out.length * 3 + 2 * LOW.edge, l = new Float32Array(n), r = new Float32Array(n);
+    if (!(await reader.read(l, r, from - LOW.edge / 48000, n, 1, 48000))) throw new Error('This file has no sound that can be read'); clearTimeout(rest); rest = setTimeout(() => { ear?.reader.close(); ear = null; }, 20000);
+    for (let i = 0; i < out.length; i++) { let v = 0; for (let k = 0, j = i * 3; k < LOW.at.length; k++, j++) v += (l[j] + r[j]) * LOW.at[k]; out[i] = v / 2; } return out;
   }),
   /** Compiles a shader and returns the compiler's complaint, or null when it is fine. */
   async check(d: ShaderDef): Promise<string | null> { try { void defaultParams(d); quiet().comp.shader(d); return null; } catch (e) { return (e as Error).message; } },
