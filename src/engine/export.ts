@@ -77,6 +77,7 @@ async function attempt(p: Project, pool: MediaPool, o: ExportOptions, progress: 
         const s = new AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: RATE, timestamp: done / RATE }); await answered(audio.add(s), signal); s.close(); done += n;
       }
       const at = (from + i / fps) * p.fps; await renderer.render(q, fps === p.fps ? Math.round(at) : at); renderer.prime(q, at, p.fps);
+      if (renderer.comp.gl.isContextLost()) throw new Error('The graphics driver restarted during the export. Export again.');
       await answered(video.add(i / fps, 1 / fps), signal);
       if (i % 5 === 0) progress(i / frames);
     }

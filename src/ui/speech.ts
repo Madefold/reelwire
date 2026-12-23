@@ -17,7 +17,8 @@ export interface TranscribeOptions { from?: number; to?: number; language?: stri
 export function transcribe(o: TranscribeOptions): Job {
   return ed.job('transcribe', o.captions ? 'Making captions' : 'Transcribing', async j => {
     const end = ed.length / ed.project.fps, from = Math.max(0, o.from ?? 0), to = Math.min(end, o.to ?? end); if (to <= from) throw new Error('There is nothing on the timeline to transcribe');
-    const words = (await recognise(await ed.work.call('speech', from, to), o.language, o.accurate ?? (!!o.language && !o.language.toLowerCase().startsWith('en')) ? 'small' : 'base', j)).map(w => ({ ...w, start: w.start + from, end: w.end + from }));
+    const here = ed.history, words = (await recognise(await ed.work.call('speech', from, to), o.language, o.accurate ?? (!!o.language && !o.language.toLowerCase().startsWith('en')) ? 'small' : 'base', j)).map(w => ({ ...w, start: w.start + from, end: w.end + from }));
+    if (ed.history !== here) throw new Error('Cancelled'); // Another project was opened meanwhile.
     if (!words.length) throw new Error('No speech was found');
     if (o.captions) { ed.run([{ op: 'addCaptions', words, style: o.style }], 'Add captions', o.by); }
     return `${words.length} words${o.captions ? ', captions added on the "captions" track' : ''}.\n` + cuesFromWords(words, 12).map(c => `${c.start.toFixed(2)}-${c.end.toFixed(2)} ${c.text}`).join('\n') + (words.length <= 400 ? `\n\nWord starts: ${words.map(w => `${w.start.toFixed(2)} ${w.text}`).join(' | ')}` : '\n\nAsk for a shorter from/to range to get the time of every word.');

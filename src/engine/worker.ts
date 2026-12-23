@@ -1,9 +1,9 @@
-import { AudioSampleSink, EncodedPacketSink, VideoSampleSink } from 'mediabunny';
+import { AudioSampleSink, EncodedPacketSink, VideoSampleSink, type VideoSample } from 'mediabunny';
 import { evaluate } from '../core/evaluate.ts';
 import { defaultParams } from '../core/ops.ts';
 import { projectFrames, type Media, type Project, type ShaderDef } from '../core/types.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
-import { MediaPool, openFile } from './media.ts';
+import { GLANCE, MediaPool, openFile, type Small } from './media.ts';
 import { Mixer } from './mixer.ts';
 import { Renderer } from './renderer.ts';
 import { fontArrived, privateName } from './text.ts';
@@ -18,11 +18,29 @@ let wanted: number | null = null, drawing = false, playing: { wall: number; fram
 const now = () => performance.timeOrigin + performance.now();
 const stats = { drawn: 0, skipped: 0, ms: 0 };
 
-/** Only the newest request matters: while one frame is being made, later requests replace each other. */
+let asked = 0, pace = 0, shownAt = 0;
+/** Many requests in a row mean that the playhead is being dragged. `pace` is how many seconds of video go by per second then. */
+function ask(f: number) { const t = performance.now(), dt = t - asked; pace = dt < 200 ? Math.max(pace * 0.7, Math.abs(f - last) / (project?.fps ?? 30) / Math.max(0.008, dt / 1000)) : 0; asked = t; last = f; wanted = f; void pump(); }
+
+/**
+ * Only the newest request matters: while one frame is being made, later requests replace each other.
+ * When the playhead moves faster than the video can be decoded, the closest picture so far is shown, and the exact one as soon as it is there.
+ */
 async function pump() {
   if (drawing || !view || !project) return;
   drawing = true;
-  try { while (wanted !== null) { const f = wanted; wanted = null; const t = performance.now(); await view.render(project, f); stats.ms += performance.now() - t; stats.drawn++; post({ ev: 'frame', frame: f, boxes: playing ? undefined : view.comp.boxes }); } }
+  try {
+    for (let patient = false; wanted !== null && !view.comp.gl.isContextLost();) {
+      const f = wanted, t = performance.now(); wanted = null;
+      // The faster the hand, the less it matters which moment exactly is shown.
+      const near = (off: number) => !(patient && wanted !== null) && (off < Math.max(0.35, pace * 0.12) || (pace > 0 && t - shownAt > 250));
+      const r = await view.render(project, f, playing ? undefined : { quick: patient ? 0 : Math.max(0.06, pace * 0.08), late: patient ? () => wanted !== null : () => performance.now() - t > 60, near });
+      if (r.drawn) { shownAt = performance.now(); stats.ms += shownAt - t; stats.drawn++; post({ ev: 'frame', frame: f, exact: r.exact, boxes: playing ? undefined : view.comp.boxes }); }
+      // The exact frame can wait a moment for a hand that is still moving.
+      if (!r.exact && wanted === null && !patient) await new Promise(ok => setTimeout(ok, 30));
+      patient = !r.exact && wanted === null; if (patient) wanted = f;
+    }
+  }
   catch (e) { post({ ev: 'error', message: (e as Error).message }); }
   finally { drawing = false; }
 }
@@ -35,7 +53,7 @@ function tick() {
 }
 
 // --- off-screen work ----------------------------------------------------------------------------------------------
-const quiet = () => (side ??= new Renderer(new OffscreenCanvas(640, 360), pool));
+const quiet = () => { if (side?.comp.gl.isContextLost()) { side.reset(); side = null; } return (side ??= new Renderer(new OffscreenCanvas(640, 360), pool)); };
 const need = () => { if (!project) throw new Error('No project is loaded'); return project; };
 let busy: Promise<unknown> = Promise.resolve();
 /** Exports, sheets and stills wait for the fonts. The live preview does not; it redraws when they arrive. */
@@ -53,11 +71,18 @@ const api = {
       for (const f of ok) add.add(f); fontArrived(family); if (view && last >= 0 && !playing) { wanted = last; void pump(); }
     })));
   },
-  async attach(canvas: OffscreenCanvas) { view = new Renderer(canvas, pool); canvas.addEventListener('webglcontextlost', () => post({ ev: 'lost' })); },
+  async attach(canvas: OffscreenCanvas) {
+    view = new Renderer(canvas, pool);
+    // Graphics drivers restart now and then: after sleep, or when another program crashes them. Everything on the card is gone then and has to be made again.
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); post({ ev: 'lost' }); });
+    canvas.addEventListener('webglcontextrestored', () => { view?.reset(); view = new Renderer(canvas, pool); post({ ev: 'back' }); wanted = Math.max(0, last); void pump(); });
+  },
+  /** For tests: what a crashing graphics driver looks like from here. */
+  async crash(ms: number) { const x = view?.comp.gl.getExtension('WEBGL_lose_context'); x?.loseContext(); await new Promise(r => setTimeout(r, ms)); x?.restoreContext(); },
   async resize(w: number, h: number) { view?.comp.resize(w, h); wanted ??= Math.max(0, last); void pump(); },
-  async project(p: Project, frame?: number) { project = p; if (frame !== undefined && !playing) { last = frame; wanted = frame; } else if (!playing) wanted = Math.max(0, last); void pump(); },
+  async project(p: Project, frame?: number) { project = p; if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
   async file(id: string, f: Blob | null) { if (f) pool.set(id, f); else pool.drop(id); if (!playing && last >= 0) { wanted = last; void pump(); } },
-  async seek(frame: number) { last = frame; wanted = frame; void pump(); },
+  async seek(frame: number) { ask(frame); },
   async prepare(frame: number) { const p = need(); view?.prime(p, frame - 1, p.fps); if (view) for (const it of evaluate(p, frame)) void it; },
   async go(wall: number, frame: number) { playing = { wall, frame }; last = -1; stats.drawn = stats.skipped = stats.ms = 0; tick(); },
   async stop() { playing = null; mixer.reset(); },
@@ -70,38 +95,59 @@ const api = {
   }),
   async mix(start: number, n: number) { return mixer.mix(need(), start, n); },
 
-  async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'>> {
-    if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(name)) { const b = await createImageBitmap(f); const r = { name, kind: 'image' as const, duration: 0, width: b.width, height: b.height }; b.close(); return r; }
+  /** What a file is. `note` says what will be missing, in words for people. */
+  async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'> & { note?: string }> {
+    if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|hei[cf])$/i.test(name)) {
+      let b: ImageBitmap; try { b = await createImageBitmap(f); } catch { throw new Error(/\.hei[cf]$/i.test(name) || /hei[cf]/.test(f.type) ? `"${name}" is an iPhone photo in a format this browser cannot read. Save it as JPG first.` : `"${name}" is a damaged picture, or a kind this browser cannot read. Save it as PNG or JPG first.`); }
+      const r = { name, kind: 'image' as const, duration: 0, width: b.width, height: b.height }; b.close(); return r;
+    }
     let o; try { o = await openFile(f); } catch { throw new Error(`"${name}" is not a video, sound or picture this browser can read`); }
     const { video, audio, input } = o;
     try {
       if (video && !(await video.canDecode())) throw new Error(`"${name}" uses ${video.codec ?? 'a codec'}, which this browser cannot play. Convert it to H.264 MP4 first.`);
       if (!video && !audio) throw new Error(`"${name}" has no picture or sound`);
-      if (!video) return { name, kind: 'audio', duration: await audio!.computeDuration() };
+      const heard = !!audio && (await audio.canDecode()), sound = audio?.codec?.toUpperCase() ?? 'a codec';
+      if (!video) { if (!heard) throw new Error(`"${name}" uses ${sound}, which this browser cannot play. Convert it to MP3 or WAV first.`); return { name, kind: 'audio', duration: await audio!.computeDuration() }; }
       const st = await video.computePacketStats(120), fps = st.averagePacketRate, best = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60].sort((a, b) => Math.abs(a - fps) - Math.abs(b - fps))[0], near = Math.abs(best - fps) < 0.02 * best ? best : fps;
-      return { name, kind: 'video', duration: await video.computeDuration(), width: video.displayWidth, height: video.displayHeight, fps: Math.round(near * 1000) / 1000, hasAudio: !!audio && (await audio.canDecode()) };
+      return { name, kind: 'video', duration: await video.computeDuration(), width: video.displayWidth, height: video.displayHeight, fps: Math.round(near * 1000) / 1000, hasAudio: heard, ...(audio && !heard ? { note: `The sound of "${name}" uses ${sound}, which this browser cannot play, so the video has no sound here.` } : {}) };
     } finally { input.dispose(); }
   },
-  /** Small pictures for the timeline. `quick` uses the nearest key frames, which is many times faster. */
-  async strip(id: string, count: number, height: number, quick = false) {
-    const o = await pool.open(id); if (!o.video) return [];
-    const sink = new VideoSampleSink(o.video), dur = await o.video.computeDuration(), first = await o.video.getFirstTimestamp(), w = Math.max(1, Math.round((o.video.displayWidth / o.video.displayHeight) * height)), out: ImageBitmap[] = [];
-    const c = new OffscreenCanvas(w, height), g = c.getContext('2d')!;
-    const times = Array.from({ length: count }, (_, i) => first + ((i + 0.5) / count) * (dur - first));
-    if (quick) { const keys = new EncodedPacketSink(o.video); for (let i = 0; i < count; i++) times[i] = (await keys.getKeyPacket(times[i], { metadataOnly: true }))?.timestamp ?? first; }
-    for await (const s of sink.samplesAtTimestamps(times)) { if (s) { s.draw(g, 0, 0, w, height); s.close(); } out.push(c.transferToImageBitmap()); }
-    return out;
+  /**
+   * Small pictures for the timeline. `quick` uses the nearest key frames, which is many times faster.
+   * The exact ones come with larger pictures of the whole video, for dragging the playhead.
+   */
+  async strip(id: string, count: number, height: number, quick = false): Promise<{ strip: ImageBitmap[]; glances: Small[] }> {
+    const o = await pool.open(id), strip: ImageBitmap[] = [], glances: Small[] = []; if (!o.video) return { strip, glances };
+    const sink = new VideoSampleSink(o.video), keys = new EncodedPacketSink(o.video), dur = await o.video.computeDuration(), first = await o.video.getFirstTimestamp(), dw = o.video.displayWidth, dh = o.video.displayHeight;
+    const spread = (n: number) => Array.from({ length: n }, (_, i) => first + ((i + 0.5) / n) * (dur - first)), key = async (t: number) => (await keys.getKeyPacket(t, { metadataOnly: true }))?.timestamp ?? first;
+    const draw = (s: VideoSample, w: number, h: number) => { const c = new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); s.draw(c.getContext('2d')!, 0, 0, c.width, c.height); return c.transferToImageBitmap(); };
+    const want: { t: number; big: boolean }[] = spread(count).map(t => ({ t, big: false }));
+    if (quick) for (const w of want) w.t = await key(w.t);
+    else {
+      // In a long video these are far apart, so key frames will do and nothing else has to be decoded.
+      const n = Math.min(GLANCE.most, Math.max(8, Math.ceil((dur - first) / 0.25))), k = GLANCE.side / Math.max(dw, dh), times = spread(n), sparse = (dur - first) / n > 2; let before = -1;
+      for (const t of times) { const at = sparse ? await key(t) : t; if (at !== before) want.push({ t: at, big: true }); before = at; }
+      want.sort((a, b) => a.t - b.t); let i = 0;
+      for await (const s of sink.samplesAtTimestamps(want.map(w => w.t))) { const { big } = want[i++]; if (s) { if (big) glances.push({ t: s.timestamp, image: draw(s, dw * k, dh * k), w: dw, h: dh }); else strip.push(draw(s, (dw / dh) * height, height)); s.close(); } }
+      return { strip, glances };
+    }
+    for await (const s of sink.samplesAtTimestamps(want.map(w => w.t))) if (s) { strip.push(draw(s, (dw / dh) * height, height)); s.close(); }
+    return { strip, glances };
   },
-  /** Loudness every 10 ms: peak and RMS pairs. Drives waveforms and silence detection. */
+  async glance(id: string, list: Small[]) { pool.glance(id, list); },
+  /** Loudness every 10 ms: peak and RMS pairs of the loudest channel. Drives waveforms and silence detection. */
   async levels(id: string) {
     const o = await pool.open(id); if (!o.audio) return new Float32Array(0);
-    const rate = o.audio.sampleRate, step = rate / 100, n = Math.ceil((await o.audio.computeDuration()) * 100), out = new Float32Array(n * 2), count = new Float32Array(n); let buf = new Float32Array(0);
+    const rate = o.audio.sampleRate, step = rate / 100, n = Math.ceil((await o.audio.computeDuration()) * 100), out = new Float32Array(n * 2), count = new Float32Array(n), sums: Float32Array[] = []; let buf = new Float32Array(0);
     for await (const s of new AudioSampleSink(o.audio).samples()) {
       const len = s.numberOfFrames, at = Math.round(s.timestamp * rate); if (buf.length < len) buf = new Float32Array(len);
-      s.copyTo(buf, { planeIndex: 0, format: 'f32-planar' }); s.close();
-      for (let i = 0; i < len; i++) { const b = Math.floor((at + i) / step); if (b < 0 || b >= n) continue; const v = buf[i], a = v < 0 ? -v : v; if (a > out[b * 2]) out[b * 2] = a; out[b * 2 + 1] += v * v; count[b]++; }
+      for (let c = 0; c < s.numberOfChannels; c++) {
+        s.copyTo(buf, { planeIndex: c, format: 'f32-planar' }); const sum = (sums[c] ??= new Float32Array(n));
+        for (let i = 0; i < len; i++) { const b = Math.floor((at + i) / step); if (b < 0 || b >= n) continue; const v = buf[i], a = v < 0 ? -v : v; if (a > out[b * 2]) out[b * 2] = a; sum[b] += v * v; if (!c) count[b]++; }
+      }
+      s.close();
     }
-    for (let b = 0; b < n; b++) out[b * 2 + 1] = count[b] ? Math.sqrt(out[b * 2 + 1] / count[b]) : 0;
+    for (let b = 0; b < n; b++) if (count[b]) out[b * 2 + 1] = Math.sqrt(sums.reduce((m, q) => Math.max(m, q[b]), 0) / count[b]);
     return out;
   },
   /** One picture showing several moments, labelled with their times. */
@@ -137,18 +183,19 @@ const api = {
   }),
   /** Compiles a shader and returns the compiler's complaint, or null when it is fine. */
   async check(d: ShaderDef): Promise<string | null> { try { void defaultParams(d); quiet().comp.shader(d); return null; } catch (e) { return (e as Error).message; } },
-  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); try { await fontsReady; return await exportVideo(p, pool, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); } },
+  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); const own = pool.copy(); try { await fontsReady; return await exportVideo(p, own, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); own.close(); } },
   /** Timers in a hidden tab can be held back for a minute. Workers keep time. */
   async sleep(ms: number) { await new Promise(r => setTimeout(r, ms)); },
   async cancel(job: number) { const s = cancels.get(job); if (s) s.cancelled = true; },
 };
 export type Api = typeof api;
 
+/** Sound and pictures move to the other side instead of being copied. */
+const movable = (v: unknown): Transferable[] => (v instanceof Float32Array ? [v.buffer] : v instanceof ImageBitmap ? [v] : Array.isArray(v) ? v.flatMap(movable) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.values(v).flatMap(movable) : []);
+
 self.onmessage = async (e: MessageEvent<{ id: number; m: keyof Api; a: unknown[] }>) => {
   const { id, m, a } = e.data;
   try {
-    const r = await (api[m] as (...x: unknown[]) => Promise<unknown>)(...a), t: Transferable[] = [];
-    for (const v of Array.isArray(r) ? r : [r]) if (v instanceof Float32Array) t.push(v.buffer); else if (v instanceof ImageBitmap) t.push(v);
-    post({ id, r }, t);
+    const r = await (api[m] as (...x: unknown[]) => Promise<unknown>)(...a); post({ id, r }, movable(r));
   } catch (err) { post({ id, e: (err as Error).message ?? String(err) }); }
 };

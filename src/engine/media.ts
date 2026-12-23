@@ -1,18 +1,41 @@
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from 'mediabunny';
+import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from 'mediabunny';
 
 export interface Opened { video: InputVideoTrack | null; audio: InputAudioTrack | null; input: Input }
+/** A small copy of a frame that was passed on the way to another one, for dragging the playhead. */
+export interface Small { t: number; image: ImageBitmap; w: number; h: number }
+export const GLANCE = { side: 400, most: 120 };
+const SMALL = { side: 480, apart: 0.09, most: 60 }, LARGEST_PICTURE = 4096;
 
 /** Files by media id. Each file is opened once; every clip gets its own decoder on top. */
 export class MediaPool {
   files = new Map<string, Blob>();
   private opened = new Map<string, Promise<Opened>>();
   private images = new Map<string, Promise<ImageBitmap>>();
+  /** Pictures passed on the way, and pictures of the whole video made once in the background. Together about 80 MB at most. */
+  private smalls = new Map<string, Small[]>();
+  private glances = new Map<string, Small[]>();
 
+  /** The same files, opened separately. An export gets its own copy, so opening another project cannot take its files away. */
+  copy() { const p = new MediaPool(); p.files = new Map(this.files); return p; }
+  close() { for (const id of [...this.files.keys()]) this.drop(id); }
   set(id: string, file: Blob) { if (this.files.get(id) === file) return; this.drop(id); this.files.set(id, file); }
   drop(id: string) {
     this.files.delete(id);
     this.opened.get(id)?.then(o => o.input.dispose()).catch(() => {}); this.opened.delete(id);
     this.images.get(id)?.then(b => b.close()).catch(() => {}); this.images.delete(id);
+    for (const m of [this.smalls, this.glances]) { m.get(id)?.forEach(s => s.image.close()); m.delete(id); }
+  }
+  small(id: string, t: number, within: number): Small | null { let best: Small | null = null; for (const m of [this.smalls, this.glances]) for (const s of m.get(id) ?? []) if (Math.abs(s.t - t) <= within && (!best || Math.abs(s.t - t) < Math.abs(best.t - t))) best = s; return best; }
+  glance(id: string, list: Small[]) {
+    if (!this.files.has(id)) return list.forEach(s => s.image.close()); this.glances.get(id)?.forEach(s => s.image.close()); this.glances.set(id, list);
+    for (;;) { let total = 0, fullest: Small[] = [], key = ''; for (const [k, l] of this.glances) { total += l.length; if (l.length > fullest.length) { fullest = l; key = k; } } if (total <= GLANCE.most * 1.5 || fullest.length < 8) return; this.glances.set(key, fullest.filter((s, i) => i % 2 === 0 || void s.image.close())); }
+  }
+  keep(id: string, s: VideoSample) {
+    if (!this.files.has(id) || this.small(id, s.timestamp, SMALL.apart)) return;
+    const k = Math.min(1, SMALL.side / Math.max(s.displayWidth, s.displayHeight)), c = new OffscreenCanvas(Math.max(1, Math.round(s.displayWidth * k)), Math.max(1, Math.round(s.displayHeight * k))); s.draw(c.getContext('2d')!, 0, 0, c.width, c.height);
+    const list = this.smalls.get(id) ?? []; list.push({ t: s.timestamp, image: c.transferToImageBitmap(), w: s.displayWidth, h: s.displayHeight }); this.smalls.set(id, list);
+    let total = 0; for (const l of this.smalls.values()) total += l.length; if (total <= SMALL.most) return;
+    const fullest = [...this.smalls.values()].reduce((a, b) => (b.length > a.length ? b : a)), far = fullest.reduce((a, b, i) => (Math.abs(b.t - s.timestamp) > Math.abs(fullest[a].t - s.timestamp) ? i : a), 0); fullest.splice(far, 1)[0].image.close();
   }
   open(id: string): Promise<Opened> {
     let o = this.opened.get(id);
@@ -25,15 +48,28 @@ export class MediaPool {
   }
   image(id: string): Promise<ImageBitmap> {
     let b = this.images.get(id);
-    if (!b) { const f = this.files.get(id); if (!f) return Promise.reject(new Error('The image file is missing')); b = createImageBitmap(f); this.images.set(id, b); }
+    if (!b) { const f = this.files.get(id); if (!f) return Promise.reject(new Error('The image file is missing')); b = readPicture(f); this.images.set(id, b); b.catch(() => this.images.delete(id)); }
     return b;
   }
 }
+/** Graphics cards refuse very large pictures, and a photo of 50 megapixels fills 200 MB. No video needs that much. */
+export async function readPicture(f: Blob): Promise<ImageBitmap> {
+  const b = await createImageBitmap(f), k = LARGEST_PICTURE / Math.max(b.width, b.height); if (k >= 1) return b;
+  try { return await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high' }); } finally { b.close(); }
+}
+/** Browsers cannot read these themselves. Each reader is fetched the first time a file needs it. */
+const extra: Record<string, () => Promise<unknown>> = { prores: async () => (await import('@mediabunny/prores')).registerProresDecoder(), ac3: async () => (await import('@mediabunny/ac3')).registerAc3Decoder() }, added = new Map<string, Promise<unknown>>();
+async function learn(codec: string | null | undefined) { const key = codec === 'eac3' ? 'ac3' : codec ?? ''; if (!extra[key]) return; let p = added.get(key); if (!p) { p = extra[key](); added.set(key, p); p.catch(() => added.delete(key)); } await p.catch(() => {}); }
 export async function openFile(f: Blob): Promise<Opened> {
   const input = new Input({ source: new BlobSource(f), formats: ALL_FORMATS });
   const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()]);
+  await Promise.all([learn(video?.codec), learn(audio?.codec)]);
   return { input, video, audio };
 }
+
+/** While the playhead is dragged, a picture close by now is worth more than the exact one later. */
+export interface Hurry { /** A small copy will do when it is at most this many seconds off. */ quick: number; /** Stop decoding and show what there is. */ late: () => boolean }
+export type Shown = { t: number; exact: boolean } & ({ sample: VideoSample } | { small: Small });
 
 /** Frames of one clip. Moving forward decodes on; jumping starts a new decode from the nearest key frame. */
 export class VideoReader {
@@ -42,30 +78,40 @@ export class VideoReader {
   private next: VideoSample | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private sink: Promise<VideoSampleSink | null>;
+  private keys: EncodedPacketSink | null = null;
   private first = 0;
+  private pool: MediaPool;
+  readonly id: string;
   lastUsed = 0;
   constructor(pool: MediaPool, mediaId: string) {
+    this.pool = pool; this.id = mediaId;
     this.sink = pool.open(mediaId).then(async o => {
       if (!o.video || !(await o.video.canDecode())) return null;
-      this.first = await o.video.getFirstTimestamp();
+      this.first = await o.video.getFirstTimestamp(); this.keys = new EncodedPacketSink(o.video);
       return new VideoSampleSink(o.video);
     });
     this.sink.catch(() => {});
   }
-  at(t: number): Promise<VideoSample | null> { const r = this.chain.then(() => this.read(t)); this.chain = r.catch(() => {}); return r; }
+  at(t: number, hurry?: Hurry): Promise<Shown | null> { const r = this.chain.then(() => this.read(t, hurry)); this.chain = r.catch(() => {}); return r; }
   private async pull(): Promise<VideoSample | null> { const r = await this.it!.next(); return r.done ? null : r.value; }
-  private async read(time: number): Promise<VideoSample | null> {
+  private async read(time: number, hurry?: Hurry): Promise<Shown | null> {
     const sink = await this.sink; if (!sink) return null;
-    const t = Math.max(time, this.first) + 1e-4;
-    const ahead = this.cur && t >= this.cur.timestamp && t - this.cur.timestamp < 1.5;
-    if (!ahead) {
-      await this.reset();
-      this.it = sink.samples(t);
-      this.cur = await this.pull();
-      this.next = this.cur ? await this.pull() : null;
+    const t = Math.max(time, this.first) + 1e-4, ready = () => !!this.cur && this.cur.timestamp <= t && (!this.next || this.next.timestamp > t);
+    if (!ready()) {
+      const near = hurry?.quick ? this.pool.small(this.id, t, hurry.quick) : null; if (near) return { small: near, t: near.t, exact: false };
+      // Going on is never slower than starting again, as long as there is no key frame in between.
+      const key = this.cur && t >= this.cur.timestamp && t - this.cur.timestamp < 1.5 ? -1 : (await this.keys!.getKeyPacket(t, { metadataOnly: true }))?.timestamp ?? this.first;
+      if (!this.cur || t < this.cur.timestamp || key > this.cur.timestamp) {
+        await this.reset(); this.it = sink.samples(hurry ? key : t); this.cur = await this.pull(); if (hurry && this.cur) this.pool.keep(this.id, this.cur); this.next = this.cur ? await this.pull() : null;
+      }
+      while (this.next && this.next.timestamp <= t) {
+        this.cur?.close(); this.cur = this.next; this.next = null; if (hurry) this.pool.keep(this.id, this.cur); this.next = await this.pull();
+        if (hurry?.late()) break;
+      }
     }
-    while (this.next && this.next.timestamp <= t) { this.cur?.close(); this.cur = this.next; this.next = null; this.next = await this.pull(); }
-    return this.cur;
+    if (!this.cur) return null;
+    if (!ready()) { const near = this.pool.small(this.id, t, Math.abs(t - this.cur.timestamp)); if (near) return { small: near, t: near.t, exact: false }; return { sample: this.cur, t: this.cur.timestamp, exact: false }; }
+    return { sample: this.cur, t: this.cur.timestamp, exact: true };
   }
   private async reset() { this.cur?.close(); this.next?.close(); this.cur = this.next = null; const it = this.it; this.it = null; await it?.return(); }
   close() { this.chain = this.chain.then(() => this.reset()).catch(() => {}); }

@@ -14,3 +14,14 @@ export async function start({ port = 4799, home, viewport = { width: 1440, heigh
   await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading);
   return { url, port, home: H, dir, bridge, ctx, p, errors, close: async () => { await ctx.close(); bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
 }
+
+/** Imports files the way a person does, and waits until they are there. */
+export async function add(p, ...files) {
+  if (!(await p.getByRole('button', { name: 'Import files' }).isVisible())) await p.getByRole('tab', { name: 'Media', exact: true }).click();
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Import files' }).click()]); await fc.setFiles(files); await p.waitForTimeout(50); await p.waitForFunction(() => !ed.importing, null, { timeout: 60000 });
+}
+/** Runs named checks and remembers which ones failed. */
+export function checks() {
+  const bad = [];
+  return { bad, test: async (name, f) => { const t = Date.now(); try { const r = await f(); console.log(`  ok    ${name}${r !== undefined ? '  ' + JSON.stringify(r) : ''} (${Date.now() - t} ms)`); } catch (e) { bad.push(name); console.log(`  FAIL  ${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); } }, done: () => { if (bad.length) { console.log(`${bad.length} failed: ${bad.join('; ')}`); process.exitCode = 1; } else console.log('ok: everything passed'); } };
+}

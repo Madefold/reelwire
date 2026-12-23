@@ -1,7 +1,7 @@
 import type { Box } from './compositor.ts';
 import type { Api } from './worker.ts';
 
-export type EngineEvent = { ev: 'frame'; frame: number; boxes?: Box[] } | { ev: 'ended' } | { ev: 'lost' } | { ev: 'error'; message: string } | { ev: 'progress'; job: number; done: number };
+export type EngineEvent = { ev: 'frame'; frame: number; exact: boolean; boxes?: Box[] } | { ev: 'ended' } | { ev: 'lost' } | { ev: 'back' } | { ev: 'error'; message: string } | { ev: 'progress'; job: number; done: number };
 
 /** Typed calls into an engine worker. */
 export class Engine {
@@ -16,6 +16,7 @@ export class Engine {
   }
   call<K extends keyof Api>(m: K, ...a: Parameters<Api[K]>): Promise<Awaited<ReturnType<Api[K]>>> { return this.send(m, a, []); }
   attach(c: OffscreenCanvas) { return this.send('attach', [c], [c]); }
+  glance(id: string, list: { t: number; image: ImageBitmap; w: number; h: number }[]) { return this.send('glance', [id, list], list.map(g => g.image)); }
   private send(m: string, a: unknown[], t: Transferable[]): Promise<any> { const id = ++this.n; return new Promise((ok, no) => { this.waiting.set(id, { ok, no }); this.w.postMessage({ id, m, a }, t); }); }
   close() { this.w.terminate(); }
 }

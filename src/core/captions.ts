@@ -6,6 +6,13 @@ const TIME = '((?:\\d+:)?\\d{1,2}:\\d{1,2}(?:[.,]\\d{1,3})?)', TIMES = new RegEx
 const stamp = (s: string) => { const [, h, m, sec, ms] = s.match(/^(?:(\d+):)?(\d+):(\d+)(?:[.,](\d+))?/)!; return +(h ?? 0) * 3600 + +m * 60 + +sec + +(ms ?? '0').padEnd(3, '0') / 1000; };
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', nbsp: ' ', quot: '"', apos: "'", lrm: '', rlm: '' };
 
+/** Subtitle files come in several encodings. Most are UTF-8; old ones are UTF-16 or the Windows alphabet. */
+export function readText(b: Uint8Array): string {
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
+}
+
 /** Reads SRT and WebVTT, also when they are written loosely. Tags such as <i> are dropped. */
 export function parseSrt(input: string): Cue[] {
   const cues: Cue[] = [], lines = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');

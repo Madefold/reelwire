@@ -7,13 +7,13 @@ import mono from '@fontsource/space-mono/files/space-mono-latin-700-normal.woff2
 import instrument from '@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2?url';
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { useSyncExternalStore } from 'react';
-import { parseSrt } from '../core/captions.ts';
 import { History } from '../core/history.ts';
-import { applyOps, type Op } from '../core/ops.ts';
-import { clipEnd, emptyProject, findClip, newId, projectFrames, type Clip, type Media, type Project } from '../core/types.ts';
+import { applyOps, type Op, type OpError } from '../core/ops.ts';
+import { clipEnd, emptyProject, findClip, projectFrames, type Clip, type Media, type Project } from '../core/types.ts';
 import { Engine } from '../engine/client.ts';
 import type { Box } from '../engine/compositor.ts';
 import type { ExportOptions, ExportResult } from '../engine/export.ts';
+import { addFiles, type Incoming, type Placing } from './importing.ts';
 import * as store from './storage.ts';
 
 export const FONT_FILES = [
@@ -61,13 +61,16 @@ export class Editor {
   private drawing = 0;
   private n = 0;
   private saving: ReturnType<typeof setTimeout> | undefined;
+  private rate = 30;
+  private stuck: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     this.view.onevent = e => {
       if (e.ev === 'frame') { if (e.boxes) { this.boxes = e.boxes; for (const f of this.boxed) f(); } if (this.playing) this.setFrame(e.frame); }
       else if (e.ev === 'ended') { this.halt(); this.setFrame(Math.max(0, this.length - 1)); this.emit(); }
       else if (e.ev === 'error') this.toast(e.message, true);
-      else if (e.ev === 'lost') this.toast('The graphics driver restarted. Reload the page to get the preview back; your work is saved.', true);
+      else if (e.ev === 'lost') this.stuck = setTimeout(() => this.toast('The graphics driver stopped. Reload the page to get the preview back; your work is saved.', true), 5000);
+      else if (e.ev === 'back') clearTimeout(this.stuck);
     };
     void this.view.call('fonts', abs);
   }
@@ -109,11 +112,14 @@ export class Editor {
   commit() { const d = this.pending; if (!d) return; this.pending = null; if (!this.do(d.ops, d.label)) this.changed(); }
   discard() { if (!this.pending) return; this.pending = null; this.changed(); }
   /** For buttons: shows refusals as a message instead of throwing. */
-  do(ops: Op[], label: string, merge?: string): string[][] | null { try { return this.run(ops, label, 'you', merge); } catch (e) { this.toast((e as Error).message, true); return null; } }
+  do(ops: Op[], label: string, merge?: string): string[][] | null { try { return this.run(ops, label, 'you', merge); } catch (e) { this.toast((e as OpError).plain ?? (e as Error).message, true); return null; } }
+  /** Titles, captions and short sounds go along when an edit moves the shots they belong to. */
+  step(ops: Op[]): Op[] { return this.magnet && ops.length ? [{ op: 'inStep', ops }] : ops; }
   undo() { this.commit(); const e = this.history.undo(); if (e) this.changed(); return e; }
   redo() { this.commit(); const e = this.history.redo(); if (e) this.changed(); return e; }
   private changed() {
     const p = this.project; this.selection = this.selection.filter(id => findClip(p, id));
+    if (p.fps !== this.rate) { this.setFrame(Math.round((this.frame * p.fps) / this.rate)); this.rate = p.fps; } // The orange line stays at the same moment.
     if (this.frame > Math.max(0, this.length - 1)) this.setFrame(Math.max(0, this.length - 1));
     void this.view.call('project', p, this.playing ? undefined : this.frame); if (this.back) void this.back.call('project', p);
     if (this.playing) this.replay();
@@ -125,66 +131,45 @@ export class Editor {
   dismiss(id: number) { this.toasts = this.toasts.filter(t => t.id !== id); this.emit(); }
 
   // --- projects ---------------------------------------------------------------------------------------------------
-  async start() {
-    // One tab per project store. A second tab starts something new, so two tabs never overwrite each other.
-    const mine = await new Promise<boolean>(ok => { if (!navigator.locks) return ok(true); void navigator.locks.request('reelwire', { ifAvailable: true }, l => { ok(!!l); return l ? new Promise(() => {}) : undefined; }); });
-    // Holding any lock also stops the browser from freezing this tab while an agent works in it.
-    if (!mine) { void navigator.locks.request(`reelwire-${Math.random()}`, () => new Promise(() => {})); this.toast('Reelwire is already open in another tab, so this one starts a new project.'); }
-    try { const id = mine && (sessionStorage.getItem('reelwire.current') ?? localStorage.getItem('reelwire.current')), s = id ? await store.loadProject(id) : undefined; if (s) await this.load(s.project); else void this.view.call('project', this.project, 0); } catch { void this.view.call('project', this.project, 0); }
-    this.loading = false; this.emit(); if (mine) void store.clearExports(); void navigator.storage?.persist?.().catch(() => {});
+  private held = '';
+  private release: (() => void) | null = null;
+  /** A project is open in one tab at a time, so two tabs never overwrite each other. Holding a lock also stops the browser from freezing this tab while an agent works in it. */
+  private claim(id: string): Promise<boolean> {
+    if (!navigator.locks || this.held === id) return Promise.resolve(true);
+    return new Promise(ok => { void navigator.locks.request(`reelwire:${id}`, { ifAvailable: true }, l => { if (l) { this.release?.(); this.held = id; } ok(!!l); return l ? new Promise<void>(r => { this.release = r; }) : undefined; }); });
   }
-  async load(p: Project) {
-    this.halt(); for (const id of this.files.keys()) this.forget(id);
-    this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.setFrame(0);
-    await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (f) this.give(m, f); else this.missing.add(m.id); }));
+  async start() {
+    try {
+      const id = sessionStorage.getItem('reelwire.current') ?? localStorage.getItem('reelwire.current'), s = id ? await store.loadProject(id) : undefined;
+      if (s && (await this.claim(s.id))) await this.load(s.project); else { if (s) this.toast('Your last project is open in another tab, so this one starts a new project.'); await this.claim(this.project.id); void this.view.call('project', this.project, 0); }
+    } catch { void this.view.call('project', this.project, 0); }
+    this.loading = false; this.emit(); void store.clearExports(); void navigator.storage?.persist?.().catch(() => {});
+  }
+  /** Opens a project. False when another tab has it open. */
+  async load(p: Project): Promise<boolean> {
+    if (!(await this.claim(p.id))) { this.toast(`"${p.name}" is open in another tab. Close it there first.`, true); return false; }
+    this.halt(); for (const j of this.jobs.values()) if (j.kind === 'transcribe' && j.state === 'running') j.cancel?.();
+    for (const id of this.files.keys()) this.forget(id);
+    this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
+    await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
-    void this.view.call('project', p, 0); if (this.back) void this.back.call('project', p); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit();
+    void this.view.call('project', p, 0); if (this.back) void this.back.call('project', p); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
   async create() { await this.save(); await this.load(emptyProject()); void store.sweepMedia([]); }
   private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }
 
   // --- media ------------------------------------------------------------------------------------------------------
-  private give(m: Media, f: File) {
+  give(m: Media, f: File) {
     this.files.set(m.id, f); this.missing.delete(m.id); void this.view.call('file', m.id, f); if (this.back) void this.back.call('file', m.id, f);
     if (m.kind === 'video') {
       // Key frames first, so pictures appear at once; the exact ones take their place when they are ready.
       const n = Math.max(3, Math.min(60, Math.ceil(m.duration / 2))), show = (s: ImageBitmap[]) => { if (!this.files.has(m.id)) return s.forEach(b => b.close()); const old = this.strips.get(m.id); this.strips.set(m.id, s); this.emit(); if (old) setTimeout(() => old.forEach(b => b.close()), 1000); };
-      void this.work.call('strip', m.id, n, 54, true).then(show).then(() => this.work.call('strip', m.id, n, 54)).then(show).catch(() => {});
+      void this.work.call('strip', m.id, n, 54, true).then(r => show(r.strip)).then(() => this.work.call('strip', m.id, n, 54)).then(r => { show(r.strip); void this.view.glance(m.id, r.glances); }).catch(() => {});
     }
     if (m.kind === 'image') void createImageBitmap(f, { resizeHeight: 54 }).then(b => { this.strips.set(m.id, [b]); this.emit(); }).catch(() => {});
     if (m.kind === 'audio' || m.hasAudio) void this.work.call('levels', m.id).then(l => { this.levels.set(m.id, l); this.emit(); }).catch(() => {});
   }
-  /** Adds files to the library, and to the timeline when `place` is set or the timeline is still empty. */
-  async addFiles(files: { name: string; file: File; storedId?: string }[], o: { place?: boolean; at?: number; track?: string; by?: string } = {}): Promise<Media[]> {
-    this.importing++; this.emit(); const added: Media[] = [], bad: string[] = [], empty = !this.length;
-    try {
-      for (const { name, file, storedId } of files) {
-        if (/\.(srt|vtt)$/i.test(name)) { const srt = await file.text(), made = this.do([{ op: 'addCaptions', srt }], `Import ${name}`), late = made ? parseSrt(srt).length - made[0].length : 0; if (late > 0) this.toast(`${late} ${late === 1 ? 'caption was' : 'captions were'} after the end of the video, so ${late === 1 ? 'it was' : 'they were'} left out.`); continue; }
-        try {
-          const info = await this.view.call('probe', file, name), lost = this.project.media.find(m => this.missing.has(m.id) && m.name === name && Math.abs(m.duration - info.duration) < 0.2);
-          const m: Media = lost ?? { ...info, id: storedId ?? newId('m'), stored: '' }; if (!lost) m.stored = m.id;
-          this.give(m, file); added.push(m);
-          if (!storedId || lost) void store.storeMedia(m.id, file).catch(() => this.toast(`There is not enough browser storage to keep "${name}". It works now, but you will need to import it again after a reload.`, true));
-          if (lost) { void this.view.call('project', this.project, this.frame); this.emit(); continue; }
-          const ops: Op[] = [{ op: 'addMedia', media: m }], place = o.place ?? empty;
-          if (place) {
-            if (m.kind !== 'audio' && !this.project.tracks.some(t => t.kind === 'visual' && t.clips.some(c => c.mediaId)) && m.width && m.height && !this.length) { const k = Math.min(1, 1920 / Math.max(m.width, m.height)); ops.push({ op: 'setProject', width: m.width * k, height: m.height * k, ...(m.fps && m.fps >= 23 && m.fps <= 60 ? { fps: m.fps } : {}), ...(this.project.name === 'Untitled video' ? { name: name.replace(/\.[^.]+$/, '') } : {}) }); }
-            ops.push({ op: 'addClip', media: m.id, ...(o.at !== undefined ? { at: o.at, track: o.track, insert: !!o.track } : {}) }); if (o.at !== undefined && m.duration) o.at += m.duration;
-          }
-          this.run(ops, `Import ${name}`, o.by);
-        } catch (e) { bad.push((e as Error).message); }
-      }
-    } finally { this.importing--; this.emit(); }
-    if (empty && this.length && !o.by && !localStorage.getItem('reelwire.hint')) { localStorage.setItem('reelwire.hint', '1'); this.toast('Drag the ends of a clip to trim it. Split cuts it in two at the orange line.', false, { label: 'Got it', run: () => {} }); }
-    if (bad.length) { if (o.by) throw new Error(bad.join(' ')); this.toast(bad.join(' '), true); }
-    return added;
-  }
-  duplicate(ids: string[]) {
-    const ops: Op[] = []; for (const id of ids) { const f = findClip(this.project, id); if (!f) continue; const { clip: c, track } = f, fps = this.project.fps, nid = newId('c');
-      ops.push({ op: 'addClip', id: nid, type: c.type, media: c.mediaId, track: track.id, at: clipEnd(c) / fps, duration: c.duration / fps, in: c.in, insert: true, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, x: c.x, y: c.y, scale: c.scale, rotation: c.rotation, opacity: c.opacity, fit: c.fit, blend: c.blend, text: c.text, generator: c.generator, animIn: c.animIn, animOut: c.animOut });
-      for (const e of c.effects) ops.push({ op: 'addEffect', clips: [nid], type: e.type, params: e.params }); for (const [prop, keys] of Object.entries(c.keyframes)) if (!prop.includes('.')) ops.push({ op: 'setKeyframes', clip: nid, prop, keys }); }
-    if (ops.length) this.do(ops, 'Duplicate');
-  }
+  addFiles(files: Incoming[], o?: Placing): Promise<Media[]> { return addFiles(this, files, o); }
 
   // --- actions shared by buttons and keys ---------------------------------------------------------------------------
   get mainId() { return this.project.tracks.find(t => t.kind === 'visual')?.id; }
@@ -203,11 +188,12 @@ export class Editor {
   }
   remove(gap = false) {
     if (!this.selection.length) return; const ids = [...this.selection], ops: Op[] = [], main = ids.filter(id => this.isMain(id) && this.magnet && !gap), rest = ids.filter(id => !main.includes(id));
-    if (main.length) ops.push({ op: 'deleteClips', clips: main, ripple: true }); if (rest.length) ops.push({ op: 'deleteClips', clips: rest }); this.do(ops, ids.length > 1 ? `Delete ${ids.length} clips` : 'Delete clip');
+    if (rest.length) ops.push({ op: 'deleteClips', clips: rest }); if (main.length) ops.push(...this.step([{ op: 'deleteClips', clips: main, ripple: true }])); this.do(ops, ids.length > 1 ? `Delete ${ids.length} clips` : 'Delete clip');
   }
+  duplicate(ids: string[]) { if (!ids.length) return; const made = this.do(this.step([{ op: 'duplicateClips', clips: ids }]), ids.length > 1 ? `Duplicate ${ids.length} clips` : 'Duplicate'); if (made) this.select(made.flat()); }
   /** Sets animatable values; when a value already has keyframes, a keyframe is placed at the playhead instead. */
   propOps(c: Clip, v: Partial<Record<'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume', number>>): Op[] {
-    const set: Record<string, number> = {}, ops: Op[] = [], t = Math.max(0, Math.round((this.time() - c.start / this.project.fps) * 1000) / 1000);
+    const set: Record<string, number> = {}, ops: Op[] = [], t = Math.max(0, Math.min(c.duration / this.project.fps, Math.round((this.time() - c.start / this.project.fps) * 1000) / 1000));
     for (const [k, n] of Object.entries(v)) { const keys = c.keyframes[k]; if (keys?.length) ops.push({ op: 'setKeyframes', clip: c.id, prop: k, keys: [...keys.filter(q => Math.abs(q.t - t) > 0.5 / this.project.fps), { t, v: n!, ease: 'inOut' }] }); else set[k] = n!; }
     if (Object.keys(set).length) ops.push({ op: 'updateClips', clips: [c.id], set }); return ops;
   }

@@ -20,6 +20,11 @@ const FILES = {
   'right.wav': f => ff([...lavfi("aevalsrc='0|0.5*sin(2*PI*330*t)':d=3:s=48000"), f]),
   'beat.wav': f => ff([...lavfi("aevalsrc='0.8*sin(2*PI*(60+90*exp(-40*mod(t,0.5)))*t)*exp(-14*mod(t,0.5))|0.8*sin(2*PI*(60+90*exp(-40*mod(t,0.5)))*t)*exp(-14*mod(t,0.5))':d=12:s=48000"), f]),
   'uhd.mp4': f => ff([...lavfi('testsrc2=size=3840x2160:rate=30:duration=4'), ...lavfi('sine=frequency=300:duration=4'), ...h264, '-b:v', '20M', ...aac, f]),
+  // Formats browsers cannot read by themselves.
+  'prores.mov': f => ff([...lavfi('testsrc2=size=1280x720:rate=30:duration=2'), ...lavfi('sine=frequency=600:duration=2'), '-c:v', 'prores_ks', '-profile:v', '3', '-pix_fmt', 'yuv422p10le', '-c:a', 'pcm_s16le', f]),
+  'dolby.mkv': f => ff([...lavfi('testsrc2=size=640x360:rate=30:duration=2'), ...lavfi('sine=frequency=700:duration=2'), ...h264, '-c:a', 'ac3', '-ac', '2', '-b:a', '192k', f]),
+  'dts.mkv': f => ff([...lavfi('testsrc2=size=640x360:rate=30:duration=2'), ...lavfi('sine=frequency=700:duration=2'), ...h264, '-c:a', 'dca', '-strict', '-2', '-ac', '2', f]),
+  'dts.mka': f => ff([...lavfi('sine=frequency=700:duration=2'), '-c:a', 'dca', '-strict', '-2', '-ac', '2', f]),
   'talk.mp4': async f => {
     const seconds = 26, chain = LINES.map(([, rest], i) => `[${i + 1}:a]aresample=48000,apad=pad_dur=${rest}[s${i}]`).join(';') + ';' + LINES.map((_, i) => `[s${i}]`).join('') + `concat=n=${LINES.length}:v=0:a=1,volume=1.6[a]`;
     await ff([...lavfi(`testsrc2=size=1280x720:rate=30:duration=${seconds}`), ...LINES.flatMap(([say]) => lavfi(`flite=voice=slt:text='${say.replace(/[,']/g, m => '\\' + m)}'`)), '-filter_complex', chain, '-map', '0:v', '-map', '[a]', ...h264, ...aac, '-shortest', f]);

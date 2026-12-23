@@ -19,7 +19,7 @@ await test('import by button puts the first video on the timeline', async () => 
   const r = await st(() => ({ w: ed.project.width, h: ed.project.height, fps: ed.project.fps, len: ed.time(ed.length), name: ed.project.name })); await shot('01-import'); return r;
 });
 await test('pictures of the video appear quickly after importing', async () => {
-  const f = await st(() => Object.values(ed.project.media)[0]); assert.ok(f); const ms = await st(async () => { const m = Object.values(ed.project.media)[0]; await ed.work.call('strip', m.id, 1, 54); const t = performance.now(), s = await ed.work.call('strip', m.id, 12, 54, true); s.forEach(b => b.close()); return Math.round(performance.now() - t); }); assert.ok(ms < 1500, `${ms} ms`); assert.ok(await st(() => ed.strips.size > 0), 'none shown'); return ms;
+  const f = await st(() => Object.values(ed.project.media)[0]); assert.ok(f); const ms = await st(async () => { const m = Object.values(ed.project.media)[0]; await ed.work.call('strip', m.id, 1, 54); const t = performance.now(), s = await ed.work.call('strip', m.id, 12, 54, true); s.strip.forEach(b => b.close()); return Math.round(performance.now() - t); }); assert.ok(ms < 1500, `${ms} ms`); assert.ok(await st(() => ed.strips.size > 0), 'none shown'); return ms;
 });
 await test('Space plays in real time with sound, Space pauses', async () => {
   await p.locator('.canvas-wrap').click({ position: { x: 5, y: 5 } }); await p.keyboard.press('Space'); await wait(400); const a = await st(() => ({ f: ed.frame, t: performance.now() })); await wait(3000); const b = await st(async () => ({ f: ed.frame, t: performance.now(), n: ed.sounding.length, ctx: ed.ctx.state, stats: await ed.view.call('stats') })); await p.keyboard.press('Space'); await wait(100);
