@@ -1,0 +1,30 @@
+// Words must appear in the order the browser itself gives them, in every script. Usage: node e2e/text.mjs
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { start } from './lib.mjs';
+
+const x = await start({ port: Number(process.env.PORT ?? 4798) }), { p } = x, SHOT = process.env.OUT;
+const LINES = {
+  English: 'cut the video here', Hebrew: 'שלום לכולם ברוכים הבאים', Arabic: 'مرحبا بكم في العرض اليوم', 'Arabic with Latin': 'مرحبا بكم في Reelwire Studio اليوم', 'Latin with Hebrew': 'the word שלום עולם means hello',
+  'Hebrew with a number': 'יש לנו 25 סרטונים חדשים', Urdu: 'آج ہم ویڈیو بنائیں گے', Hindi: 'आज का वीडियो देखिए',
+};
+try {
+  await p.evaluate(() => { ed.run([{ op: 'setProject', width: 1280, height: 720, background: '#000000' }], 'Test'); });
+  for (const [name, line] of Object.entries(LINES)) {
+    const r = await p.evaluate(async line => {
+      const words = line.split(' '), el = document.createElement('div'); el.dir = 'auto'; el.textContent = line; el.style.cssText = 'position:fixed;top:0;white-space:nowrap;font:700 40px Inter,"Noto Sans",sans-serif'; document.body.append(el);
+      let n = 0; const want = words.map((w, i) => { const q = document.createRange(); q.setStart(el.firstChild, n); q.setEnd(el.firstChild, n + w.length); n += w.length + 1; const b = q.getBoundingClientRect(); return [i, b.left + b.width / 2]; }).sort((a, b) => a[1] - b[1]).map(q => q[0]); el.remove();
+      ed.run([{ op: 'addClip', id: 'probe', type: 'text', track: 'main', at: 0, duration: words.length, textStyle: 'caption', y: 0, text: { content: line, size: 6, maxWidth: 1, color: '#ffffff', highlight: '#00ff00', strokeWidth: 0, shadow: false }, words: words.map((text, i) => ({ text, start: i, end: i + 1 })) }], 'Test');
+      const seen = []; for (let i = 0; i < words.length; i++) {
+        const { blob } = await ed.work.call('sheet', [i + 0.5], 1280), b = await createImageBitmap(blob), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0);
+        const d = g.getImageData(0, 0, b.width, Math.round(b.height * 0.8)).data; let sum = 0, count = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 1] > 120 && d[k] < 90 && d[k + 2] < 90) { sum += (k / 4) % b.width; count++; } seen.push([i, count ? sum / count : NaN]);
+      }
+      ed.run([{ op: 'deleteClips', clips: ['probe'] }], 'Test'); return { want, got: [...seen].sort((a, b) => a[1] - b[1]).map(q => q[0]), missing: seen.filter(q => Number.isNaN(q[1])).map(q => words[q[0]]) };
+    }, line);
+    assert.deepEqual(r.missing, [], `${name}: words that never light up`); assert.deepEqual(r.got, r.want, `${name}: order of the words`); console.log(`  ok  ${name}`);
+  }
+  // Every way to mark the spoken word, half a second into the second word.
+  await p.evaluate(() => { ed.run(['color', 'box', 'grow', 'fill', 'appear'].map((spoken, i) => ({ op: 'addClip', id: spoken, type: 'text', at: i * 2, track: 'main', duration: 2, textStyle: 'caption', y: 0, text: { content: `say it with ${spoken}`, size: 9, spoken }, words: `say it with ${spoken}`.split(' ').map((text, k) => ({ text, start: k / 2, end: (k + 1) / 2 })) })), 'Test'); });
+  const looks = await p.evaluate(async () => { const s = await ed.work.call('sheet', [0.6, 2.6, 4.56, 6.6, 8.6], 1440), f = new FileReader(); return new Promise(ok => { f.onload = () => ok(f.result); f.readAsDataURL(s.blob); }); }); if (SHOT) writeFileSync(`${SHOT}/spoken.jpg`, Buffer.from(looks.split(',')[1], 'base64'));
+  assert.deepEqual(x.errors, []); console.log('ok: words appear in the right order in every script');
+} finally { await x.close(); }

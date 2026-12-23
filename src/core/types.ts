@@ -45,7 +45,10 @@ export interface TextProps {
   maxWidth: number;
   /** Colour of the word being spoken, for captions that carry word timings. */
   highlight: string | null;
+  /** How the spoken word stands out: its colour, a box behind it, a small jump, all words so far, or words that appear as they are said. */
+  spoken: Spoken;
 }
+export type Spoken = 'color' | 'box' | 'grow' | 'fill' | 'appear';
 
 export type ParamValue = number | string | boolean;
 export interface EffectInstance { id: string; type: string; enabled: boolean; params: Record<string, ParamValue> }
@@ -137,7 +140,7 @@ export interface Project {
 export const DEFAULT_TEXT: TextProps = {
   content: 'Your text', font: 'Inter', size: 9, color: '#ffffff', background: null, align: 'center', weight: 700,
   italic: false, uppercase: false, strokeColor: '#000000', strokeWidth: 0, shadow: false, lineHeight: 1.15,
-  letterSpacing: 0, maxWidth: 0.86, highlight: null,
+  letterSpacing: 0, maxWidth: 0.86, highlight: null, spoken: 'color',
 };
 
 export const FONTS = ['Inter', 'Instrument Sans', 'Anton', 'Bebas Neue', 'Playfair Display', 'Caveat', 'Space Mono'] as const;

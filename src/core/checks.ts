@@ -42,7 +42,7 @@ export const checkSettings = (s: object) => known(s, SETTINGS, 'set');
 const TEXT: { [K in keyof TextProps]: (v: unknown, name: string) => unknown } = {
   content: (v, n) => (typeof v === 'string' ? v : fail(`${n} must be text`)), font: v => (FONTS_LIST.includes(v as string) ? v : fail(`No font "${v}". Available: ${FONTS_LIST.join(', ')}`)),
   size: (v, n) => num(v, n, 0.5, 100), color, background: (v, n) => v === null || color(v, n), highlight: (v, n) => v === null || color(v, n), strokeColor: color, strokeWidth: (v, n) => num(v, n, 0, 100),
-  align: (v, n) => oneOf(v, n, ['left', 'center', 'right']), weight: (v, n) => num(v, n, 100, 900), italic: bool, uppercase: bool, shadow: bool, lineHeight: (v, n) => num(v, n, 0.4, 4), letterSpacing: (v, n) => num(v, n, -0.5, 3), maxWidth: (v, n) => num(v, n, 0.02, 3),
+  align: (v, n) => oneOf(v, n, ['left', 'center', 'right']), weight: (v, n) => num(v, n, 100, 900), italic: bool, uppercase: bool, shadow: bool, lineHeight: (v, n) => num(v, n, 0.4, 4), letterSpacing: (v, n) => num(v, n, -0.5, 3), maxWidth: (v, n) => num(v, n, 0.02, 3), spoken: (v, n) => oneOf(v, n, ['color', 'box', 'grow', 'fill', 'appear']),
 };
 export function checkText(t: Partial<TextProps>) {
   known(t, Object.keys(DEFAULT_TEXT).join(' '), 'text', 'setting');
