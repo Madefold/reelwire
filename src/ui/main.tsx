@@ -4,11 +4,12 @@ import { App } from './App.tsx';
 import { ed } from './editor.ts';
 import { FONT_FILES } from './fonts.ts';
 import { Guard, Unsupported, missingParts } from './Guard.tsx';
+import { recorder } from './record/recorder.ts';
 import './style.css';
 
 for (const f of FONT_FILES) { const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight, style: f.style, unicodeRange: f.range, display: 'swap' }); document.fonts.add(face); if (f.family === 'Instrument Sans' && f.part === 'latin') void face.load(); }
 const root = createRoot(document.getElementById('root')!), parts = missingParts();
-const open = () => { root.render(<Guard><App /></Guard>); void isolate(); void ed.start(); agent.start(); };
+const open = () => { root.render(<Guard><App /></Guard>); void isolate(); void ed.start().then(() => recorder.rescue()); agent.start(); };
 // See public/isolate.js. The new headers apply from the next load, so reload once, before anything has been done here.
 async function isolate() {
   if (!HOSTED || crossOriginIsolated || !('serviceWorker' in navigator) || sessionStorage.getItem('reelwire.isolated')) return false;

@@ -1,6 +1,7 @@
 import { parseSrt, readText } from '../core/captions.ts';
 import type { Op } from '../core/ops.ts';
-import { clipEnd, findClip, newId, type Media, type Project } from '../core/types.ts';
+import { shape } from '../core/recorded.ts';
+import { clipEnd, findClip, newId, type Media } from '../core/types.ts';
 import type { Editor } from './editor.ts';
 import * as store from './storage.ts';
 
@@ -16,14 +17,6 @@ async function drawSvg(f: File): Promise<File> {
   const img = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(el)], { type: 'image/svg+xml' }));
   try { img.src = url; await img.decode(); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); } catch { throw bad(); } finally { URL.revokeObjectURL(url); }
   return new File([await new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(bad())), 'image/png'))], f.name, { type: 'image/png' });
-}
-
-/** The canvas takes the shape of the first footage, unless a shape was chosen before. Small footage still gets sharp text. */
-function shape(p: Project, m: Media, name: string): Op[] {
-  if (m.kind === 'audio' || !m.width || !m.height || p.tracks.some(t => t.kind === 'visual' && t.clips.length)) return [];
-  const long = Math.max(m.width, m.height), short = Math.min(m.width, m.height); let k = m.kind === 'image' ? 1920 / long : Math.min(1, 1920 / long); if (short * k < 720) k = Math.min(720 / short, 1920 / long);
-  const fresh = p.width === 1920 && p.height === 1080, name0 = p.name === 'Untitled video' ? { name: name.replace(/\.[^.]+$/, '') } : {}, fps = m.fps && m.fps >= 23 && m.fps <= 60 ? { fps: m.fps } : {};
-  return [{ op: 'setProject', ...(fresh ? { width: m.width * k, height: m.height * k } : {}), ...fps, ...name0 }];
 }
 
 /** Puts the captions of a subtitle file on the timeline and says how many there are. */

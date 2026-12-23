@@ -15,13 +15,13 @@ const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
 /** Asked in a dialog; `answer` gets what the person chose. */
-export interface Question { title: string; text?: string; action: string; bad?: boolean; answer: (yes: boolean) => void }
+export interface Question { title: string; text?: string; action: string; /** What saying no is called. */ no?: string; bad?: boolean; answer: (yes: boolean) => void }
 /** A finished export, ready to be watched or saved again. */
 export interface Made { name: string; url: string; result: ExportResult }
 export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'script' | 'text' | 'transitions' | 'effects' | 'captions';
-export type Dialog = 'export' | 'connect' | 'keys' | null;
+export type Dialog = 'export' | 'record' | 'connect' | 'keys' | null;
 
 /** All editor state outside React. Components read slices of it with useEd. */
 export class Editor {
@@ -221,16 +221,17 @@ export class Editor {
   private halt() { this.turn++; this.playing = false; for (const s of this.sounding) { try { s.stop(); } catch { /* not started */ } } this.sounding = []; void this.view.call('stop'); }
   private again: ReturnType<typeof setTimeout> | undefined;
   private replay() { clearTimeout(this.again); this.again = setTimeout(() => { if (this.playing) { this.halt(); void this.play(); } }, 60); }
-  async play() {
+  /** `quiet` plays without sound. `started` hears when the first picture shows, on the clock of the wall. */
+  async play(quiet = false, started?: (wall: number) => void) {
     if (!this.length) return; if (this.frame >= this.length - 1) this.setFrame(0);
-    const turn = ++this.turn, fps = this.project.fps, from = this.frame, ctx = (this.ctx ??= new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' })); this.playing = true; this.emit();
+    const turn = ++this.turn, fps = this.project.fps, from = this.frame, ctx = (this.ctx ??= new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' })), out = ctx.createGain(); out.gain.value = quiet ? 0 : 1; out.connect(ctx.destination); this.playing = true; this.emit();
     // Without a click on the page the browser keeps sound locked; play the picture anyway.
     await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 250))]);
     let at = Math.round((from / fps) * 48000), when = 0; const end = Math.round((this.length / fps) * 48000);
-    const put = ([l, r]: Float32Array<ArrayBuffer>[]) => { const b = ctx.createBuffer(2, l.length, 48000); b.copyToChannel(l, 0); b.copyToChannel(r, 1); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(when); this.sounding.push(s); s.onended = () => { this.sounding = this.sounding.filter(x => x !== s); }; when += l.length / 48000; at += l.length; };
+    const put = ([l, r]: Float32Array<ArrayBuffer>[]) => { const b = ctx.createBuffer(2, l.length, 48000); b.copyToChannel(l, 0); b.copyToChannel(r, 1); const s = ctx.createBufferSource(); s.buffer = b; s.connect(out); s.start(when); this.sounding.push(s); s.onended = () => { this.sounding = this.sounding.filter(x => x !== s); }; when += l.length / 48000; at += l.length; };
     const first = await this.view.call('mix', at, 12000); if (turn !== this.turn) return;
     const lead = 0.05; when = ctx.currentTime + lead; const wall = performance.timeOrigin + performance.now() + (lead + (ctx.outputLatency || 0)) * 1000;
-    put(first); void this.view.call('go', wall, from);
+    put(first); void this.view.call('go', wall, from); started?.(wall);
     while (turn === this.turn && at < end) { if (when - ctx.currentTime < 1 || ctx.state !== 'running') { if (ctx.state !== 'running') { await new Promise(r => setTimeout(r, 200)); continue; } const c = await this.view.call('mix', at, Math.min(24000, end - at)); if (turn !== this.turn) return; if (when < ctx.currentTime) when = ctx.currentTime + 0.01; put(c); } else await new Promise(r => setTimeout(r, 120)); }
   }
 

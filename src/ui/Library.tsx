@@ -28,7 +28,7 @@ function MediaTab() {
   const e = useEd(), p = e.project, used = new Set(p.tracks.flatMap(t => t.clips.map(c => c.mediaId)));
   return (
     <>
-      <button type="button" className="btn wide" onClick={() => void pickFiles()}><Icon name="plus" />Import files</button>
+      <div className="row-btns bring"><button type="button" className="btn" onClick={() => void pickFiles()}><Icon name="plus" />Import files</button><button type="button" className="btn" title="Record your screen, camera or voice  (R)" onClick={() => e.set({ dialog: 'record' })}><Icon name="rec" />Record</button></div>
       {e.importing > 0 && <p className="note" role="status">Reading files</p>}
       <div className="media-grid">{p.media.map(m => (
         <div key={m.id} className={`media ${m.kind} ${e.missing.has(m.id) ? 'lost' : ''}`} {...drag({ kind: 'media', id: m.id })} title={`${m.name}\nDrag to the timeline, or click + to add it to the end`}>

@@ -39,10 +39,11 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
   return <div className="segments" role="radiogroup" aria-label={label}>{options.map(o => <button type="button" key={o.id} role="radio" aria-checked={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.name}</button>)}</div>;
 }
 
-export function Modal({ title, onClose, children, wide, small }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean }) {
+/** While it is locked, only what is in it can close it, and `locked` hears about the Escape key. */
+export function Modal({ title, onClose, children, wide, small, locked, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean; locked?: false | (() => void); className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus({ focusVisible: false } as FocusOptions); }, []);
-  return <dialog ref={ref} className={`modal ${wide ? 'wide' : small ? 'small' : ''}`} aria-label={title} onClose={onClose} onPointerDown={e => { if (e.target === ref.current) ref.current!.close(); }}><header><h2>{title}</h2><IconButton icon="close" label="Close" onClick={() => ref.current!.close()} /></header><div className="modal-body">{children}</div></dialog>;
+  return <dialog ref={ref} className={`modal ${wide ? 'wide' : small ? 'small' : ''} ${className}`} aria-label={title} onCancel={e => { if (locked) { e.preventDefault(); locked(); } }} onClose={() => { if (locked) { ref.current!.showModal(); locked(); } else onClose(); }} onPointerDown={e => { if (e.target === ref.current && !locked) ref.current!.close(); }}><header><h2>{title}</h2>{!locked && <IconButton icon="close" label="Close" onClick={() => ref.current!.close()} />}</header><div className="modal-body">{children}</div></dialog>;
 }
 
 /** A button that opens a panel with anything in it. */
@@ -54,7 +55,7 @@ export function Menu({ label, name, children }: { label: ReactNode; name: string
 /** Asks before something that cannot be undone. See Editor.ask. */
 export function Ask({ q }: { q: Question }) {
   const said = useRef(false), end = (yes: boolean) => { if (!said.current) { said.current = true; q.answer(yes); } };
-  return <Modal title={q.title} onClose={() => end(false)} small>{q.text && <p>{q.text}</p>}<div className="answers"><button type="button" className="btn" onClick={() => end(false)}>Cancel</button><button type="button" className={`btn ${q.bad ? 'danger' : 'primary'}`} data-first onClick={() => end(true)}>{q.action}</button></div></Modal>;
+  return <Modal title={q.title} onClose={() => end(false)} small>{q.text && <p>{q.text}</p>}<div className="answers"><button type="button" className="btn" onClick={() => end(false)}>{q.no ?? 'Cancel'}</button><button type="button" className={`btn ${q.bad ? 'danger' : 'primary'}`} data-first onClick={() => end(true)}>{q.action}</button></div></Modal>;
 }
 
 export function Copy({ text }: { text: string }) {

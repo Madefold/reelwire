@@ -55,7 +55,7 @@ function Welcome() {
   return (
     <div className="welcome">
       <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Drop a video here</b><span>or click to choose files. They stay on your computer.</span></button>
-      <div className="or"><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
+      <div className="or"><button type="button" className="btn" onClick={() => ed.set({ dialog: 'record' })}><Icon name="rec" />Record</button><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
     </div>
   );
 }

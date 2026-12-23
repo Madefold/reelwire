@@ -8,6 +8,8 @@ import { busy, lastExport } from './exporting.ts';
 import { Icon } from './icons.tsx';
 import { byKeyboard, nice } from './keys.ts';
 import { Library } from './Library.tsx';
+import { Record } from './record/Record.tsx';
+import { recorder } from './record/recorder.ts';
 import { script } from './script/state.ts';
 import { Side } from './Side.tsx';
 import { Stage } from './Stage.tsx';
@@ -30,14 +32,14 @@ export function App() {
       if (mod && c === 'z') { if (k.shiftKey) ed.redo(); else ed.undo(); } else if (mod && c === 'y') ed.redo(); else if (mod && c === 'd') ed.duplicate(ed.selection); else if (mod && c === 'a') ed.select(ed.project.tracks.flatMap(t => t.clips.map(x => x.id))); else if (mod && c === 'e') ed.set({ dialog: 'export' }); else if (mod || k.altKey) hit = false;
       else if (k.key === ' ' || c === 'k') { if (!k.repeat) ed.toggle(); } else if (c === 's') ed.split(); else if (c === 'q') trimTo('start'); else if (c === 'w') trimTo('end'); else if (c === 'delete' || c === 'backspace') { if (!ed.selection.length && ed.lib === 'script' && script.runs.length && !script.tidy) script.remove(); else ed.remove(k.shiftKey); } else if (range) hit = false;
       else if (c === 'arrowleft') ed.seek(ed.frame - (k.shiftKey ? fps : 1)); else if (c === 'arrowright') ed.seek(ed.frame + (k.shiftKey ? fps : 1)); else if (c === 'arrowup') toCut(-1); else if (c === 'arrowdown') toCut(1); else if (c === 'j') ed.seek(ed.frame - fps * 5); else if (c === 'l') ed.seek(ed.frame + fps * 5); else if (c === 'home') ed.seek(0); else if (c === 'end') ed.seek(ed.length - 1);
-      else if (c === 'm') { ed.setMagnet(!ed.magnet); ed.toast(ed.magnet ? 'The main track closes its gaps again.' : 'The main track now keeps gaps. Press M to switch back.'); } else if (c === 'n') { ed.set({ snap: !ed.snap }); ed.toast(ed.snap ? 'Clips snap to edges again.' : 'Clips no longer snap to edges. Press N to switch back.'); } else if (c === 'z' && k.shiftKey) zoom('fit'); else if (c === '+' || c === '=') zoom('in'); else if (c === '-') zoom('out'); else if (c === 'escape') ed.select([]); else if (c === '/') document.getElementById('prompt')?.focus(); else if (c === '?') ed.set({ dialog: 'keys' }); else if (c === 'f') document.querySelector<HTMLButtonElement>('.transport .right .ib')?.click(); else hit = false;
+      else if (c === 'm') { ed.setMagnet(!ed.magnet); ed.toast(ed.magnet ? 'The main track closes its gaps again.' : 'The main track now keeps gaps. Press M to switch back.'); } else if (c === 'n') { ed.set({ snap: !ed.snap }); ed.toast(ed.snap ? 'Clips snap to edges again.' : 'Clips no longer snap to edges. Press N to switch back.'); } else if (c === 'z' && k.shiftKey) zoom('fit'); else if (c === '+' || c === '=') zoom('in'); else if (c === '-') zoom('out'); else if (c === 'escape') ed.select([]); else if (c === '/') document.getElementById('prompt')?.focus(); else if (c === '?') ed.set({ dialog: 'keys' }); else if (c === 'r') ed.set({ dialog: 'record' }); else if (c === 'f') document.querySelector<HTMLButtonElement>('.transport .right .ib')?.click(); else hit = false;
       if (hit) k.preventDefault();
     };
     const open = () => !!document.querySelector('dialog[open]');
     const copied = (p: ClipboardEvent) => { if (!open() && !typing(p.target)) onCopy(p); };
     const pasted = (p: ClipboardEvent) => { if (open() || typing(p.target)) return; const f = [...(p.clipboardData?.files ?? [])], clips = clipsIn(p); if (clips) { p.preventDefault(); void paste(clips).catch((e: Error) => ed.toast(e.message, true)); } else if (f.length) void ed.addFiles(f.map(x => ({ name: x.name, file: x }))); };
     const leave = () => { void ed.save(); }, seen = () => { if (document.visibilityState === 'hidden') void ed.save(); else agent.focus(); }, dropped = () => { depth.current = 0; setOver(false); };
-    const closing = (b: BeforeUnloadEvent) => { if (busy()) b.preventDefault(); };
+    const closing = (b: BeforeUnloadEvent) => { if (busy() || recorder.busy) b.preventDefault(); };
     addEventListener('keydown', key); addEventListener('copy', copied); addEventListener('cut', copied); addEventListener('paste', pasted); addEventListener('pagehide', leave); addEventListener('beforeunload', closing); document.addEventListener('visibilitychange', seen); addEventListener('focus', seen); addEventListener('reelwire:dropped', dropped);
     return () => { removeEventListener('keydown', key); removeEventListener('copy', copied); removeEventListener('cut', copied); removeEventListener('paste', pasted); removeEventListener('pagehide', leave); removeEventListener('beforeunload', closing); document.removeEventListener('visibilitychange', seen); removeEventListener('focus', seen); removeEventListener('reelwire:dropped', dropped); };
   }, []);
@@ -50,7 +52,7 @@ export function App() {
       <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline />
       {over && <div className="dropping"><b>Drop to import</b><span>Drop on the timeline to place it there</span></div>}
       <div className="toasts" role="status">{e.toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><span>{t.text}</span>{t.action && <button type="button" className="act" onClick={() => { t.action!.run(); e.dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Dismiss" onClick={() => e.dismiss(t.id)}><Icon name="close" size={13} /></button></div>)}</div>
-      {e.dialog === 'export' && <Export />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
+      {e.dialog === 'export' && <Export />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
     </div>
   );
 }
@@ -100,5 +102,5 @@ function Connect() {
     </Modal>
   );
 }
-const KEYS: [string, string][] = [['Space or K', 'Play or pause'], ['J, L', 'Five seconds back or on'], ['Left, Right', 'One frame'], ['Shift + Left, Right', 'One second'], ['Up, Down', 'Previous or next cut'], ['Home, End', 'Start or end'], ['S', 'Split at the orange line'], ['Q, W', 'Cut the start or the end away'], ['Ctrl + C, X, V', 'Copy, cut, paste clips'], ['Delete', 'Delete the selected clips'], ['Shift + Delete', 'Delete and leave a gap'], ['Ctrl + D', 'Duplicate'], ['Ctrl + A', 'Select everything'], ['Ctrl + Z, Ctrl + Shift + Z', 'Undo, redo'], ['M', 'Main track closes its gaps'], ['N', 'Snap to edges'], ['+, -, Shift + Z', 'Zoom in, out, fit'], ['Ctrl + wheel', 'Zoom at the pointer'], ['Alt while dragging', 'Do not snap'], ['F', 'Full screen'], ['/', 'Write to Claude Code or Codex'], ['Ctrl + E', 'Export']];
+const KEYS: [string, string][] = [['Space or K', 'Play or pause'], ['J, L', 'Five seconds back or on'], ['Left, Right', 'One frame'], ['Shift + Left, Right', 'One second'], ['Up, Down', 'Previous or next cut'], ['Home, End', 'Start or end'], ['S', 'Split at the orange line'], ['Q, W', 'Cut the start or the end away'], ['Ctrl + C, X, V', 'Copy, cut, paste clips'], ['Delete', 'Delete the selected clips'], ['Shift + Delete', 'Delete and leave a gap'], ['Ctrl + D', 'Duplicate'], ['R', 'Record'], ['Ctrl + A', 'Select everything'], ['Ctrl + Z, Ctrl + Shift + Z', 'Undo, redo'], ['M', 'Main track closes its gaps'], ['N', 'Snap to edges'], ['+, -, Shift + Z', 'Zoom in, out, fit'], ['Ctrl + wheel', 'Zoom at the pointer'], ['Alt while dragging', 'Do not snap'], ['F', 'Full screen'], ['/', 'Write to Claude Code or Codex'], ['Ctrl + E', 'Export']];
 function Keys() { const e = useEd(); return <Modal title="Keys" onClose={() => e.set({ dialog: null })} wide><dl className="shortcuts all">{KEYS.map(([k, v]) => <div key={k}><dt>{nice(k)}</dt><dd>{v}</dd></div>)}</dl></Modal>; }
