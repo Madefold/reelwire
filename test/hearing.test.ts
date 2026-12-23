@@ -34,8 +34,9 @@ it('sound is cut at its quietest moment', () => { expect(quietest(sound(28, [0, 
 
 describe('which files are listened to', () => {
   const pairs = (rms: Float32Array) => Float32Array.from({ length: rms.length * 2 }, (_, i) => rms[i >> 1]);
-  const talk = pairs(sound(20, ...Array.from({ length: 10 }, (_, i): [number, number] => [i * 2, i * 2 + 1.4]))), song = pairs(sound(20, [1, 19]));
+  const talk = pairs(sound(20, [0, 1.4], [1.9, 2.6], [3.4, 6], [6.3, 8.8], [9.9, 10.5], [11, 13.7], [14.1, 14.8], [16, 18.9], [19.2, 20])), song = pairs(sound(20, [1, 19])), loop = pairs(sound(20, ...Array.from({ length: 40 }, (_, i): [number, number, number] => [i * 0.5, i * 0.5 + 0.2, i % 2 ? 0.05 : 0.1])));
   it('tells a voice from music and from a sound effect', () => { expect(sounds(talk)).toBe('voice'); expect(sounds(song)).toBe('music'); expect(sounds(pairs(sound(1, [0, 1])))).toBe('effect'); });
+  it('takes no drum loop for a voice, however many pauses it has', () => { expect(sounds(loop)).toBe('music'); });
   it('takes the footage and voices, not the music', () => {
     const p = run(base(), { op: 'addMedia', media: { id: 'vo', name: 'voice.wav', kind: 'audio', duration: 20, stored: null } }, { op: 'addClip', id: 'A', media: 'v' }, { op: 'addClip', type: 'audio', media: 'a', at: 0 }, { op: 'addTrack', kind: 'audio', id: 'x' }, { op: 'addClip', type: 'audio', media: 'vo', track: 'x', at: 0 });
     expect(voices(p, new Map([['v', song], ['a', song], ['vo', talk]])).sort()).toEqual(['v', 'vo']); expect(voices(run(p, { op: 'updateTrack', track: 'main', muted: true }), new Map([['vo', talk], ['a', song]]))).toEqual(['vo']);

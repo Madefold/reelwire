@@ -80,12 +80,21 @@ export function settle(raw: Word[], level: Float32Array): Word[] {
 }
 const done = (words: Word[]) => words.map((w, i) => { const start = Math.max(0, Math.round(w.start * 1000) / 1000), next = words[i + 1]?.start ?? Infinity; return { text: w.text, start, end: Math.max(start + 0.02, Math.round(Math.min(next, w.end) * 1000) / 1000) }; });
 
+const known = new WeakMap<Float32Array, Sound>();
+type Sound = 'voice' | 'music' | 'effect';
 /** People pause while they speak. Music fills its quiet moments. */
-export function sounds(levels: Float32Array): 'voice' | 'music' | 'effect' {
+export function sounds(levels: Float32Array): Sound { let s = known.get(levels); if (!s) known.set(levels, (s = listenTo(levels))); return s; }
+function listenTo(levels: Float32Array): Sound {
   const rms: number[] = []; for (let i = 1; i < levels.length; i += 2) rms.push(levels[i]); if (rms.length < 150) return 'effect';
   const limit = at([...rms].sort((a, b) => a - b), 0.9) / 16; let a = 0, z = rms.length; while (a < z && rms[a] < limit) a++; while (z > a && rms[z - 1] < limit) z--;
   let run = 0, rest = 0; for (let i = a; i < z; i++) { const soft = (rms[i - 1] ?? 0) + rms[i] + (rms[i + 1] ?? 0) < 3 * limit; if (soft) run++; if (!soft || i === z - 1) { if (run >= 20) rest += run; run = 0; } }
-  return rest > 0.17 * (z - a) ? 'voice' : z - a < 300 ? 'effect' : 'music';
+  return rest > 0.17 * (z - a) && beat(rms.slice(a, z)) < 0.7 ? 'voice' : z - a < 300 ? 'effect' : 'music';
+}
+/** How much a sound repeats itself at a steady pace. Drum loops have pauses too, but they reach 0.8 to 1, and voices stay under 0.55. */
+function beat(rms: number[]): number {
+  const n = Math.min(rms.length, 6000), mean = rms.slice(0, n).reduce((s, v) => s + Math.sqrt(v), 0) / n, x = rms.slice(0, n).map(v => Math.sqrt(v) - mean); let best = 0;
+  for (let lag = 20; lag <= Math.min(480, n / 3); lag++) { let s = 0, p = 0, q = 0; for (let i = 0; i + lag < n; i++) { s += x[i] * x[i + lag]; p += x[i] * x[i]; q += x[i + lag] * x[i + lag]; } best = Math.max(best, s / Math.sqrt(p * q || 1)); }
+  return best;
 }
 /** The files whose words belong to the script: the footage, and sounds that are a voice. */
 export function voices(p: Project, levels: Map<string, Float32Array>): string[] {

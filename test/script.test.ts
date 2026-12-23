@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { History } from '../src/core/history.ts';
 import { applyOps, type Op } from '../src/core/ops.ts';
-import { cleanUp, correct, cutWords, find, isFiller, moveWords, paragraphs, playsOn, said, type Said } from '../src/core/script.ts';
+import { cleanUp, correct, cutWords, find, isFiller, moveWords, paragraphs, places, playsOn, said, type Said } from '../src/core/script.ts';
 import { clipEnd, projectFrames, type Project, type Word } from '../src/core/types.ts';
 import { base, clip, main, run, sane } from './helpers.ts';
 
@@ -103,11 +103,28 @@ describe('cleaning up', () => {
   it('is quick on a talk of an hour', () => { const w = speak(Array.from({ length: 9000 }, (_, i) => `w${i % 700}`).join(' ')), p = run({ ...base(), media: [{ ...base().media[0], duration: 4000 }] }, { op: 'updateMedia', media: 'v', set: { words: w } }, { op: 'addClip', id: 'A', media: 'v' }), t = performance.now(); tidy(p); expect(performance.now() - t).toBeLessThan(400); });
 });
 
+const titled = (s: string, maxWords = 5) => run(talk(s), { op: 'addCaptions', words: speak(s), maxWords }), lines = (p: Project) => p.tracks.find(t => t.id === 'captions')!.clips.map(c => c.text!.content);
 describe('correcting and finding', () => {
   it('changes a word in the file and in its caption', () => {
-    const p = run(talk('hello wold again'), { op: 'addCaptions', words: speak('hello wold again') }), q = run(p, ...correct(p, 1, 'world')); expect(text(q)).toBe('hello world again'); expect(q.tracks.find(t => t.id === 'captions')!.clips[0].text!.content).toBe('hello world again');
-    const two = run(p, ...correct(p, 1, 'big world')); expect(text(two)).toBe('hello big world again'); expect(said(two)[2].end).toBeCloseTo(0.8); expect(text(run(p, ...correct(p, 1, '')))).toBe('hello again'); expect(length(run(p, ...correct(p, 1, '')))).toBe(length(p));
+    const p = titled('hello wold again'), q = run(p, ...correct(p, [[1, 1]], 'world')); expect(text(q)).toBe('hello world again'); expect(lines(q)).toEqual(['hello world again']);
+    const two = run(p, ...correct(p, [[1, 1]], 'big world')); expect(text(two)).toBe('hello big world again'); expect(said(two)[2].end).toBeCloseTo(0.8); expect(text(run(p, ...correct(p, [[1, 1]], '')))).toBe('hello again'); expect(length(run(p, ...correct(p, [[1, 1]], '')))).toBe(length(p));
+    expect(correct(p, [[1, 1]], 'wold')).toEqual([]); expect(correct(p, [[7, 8]], 'x')).toEqual([]);
   });
+  it('makes one word of two, also when they are in different captions', () => {
+    const s = 'open Real Wire and go', w = speak(s), cue = (a: number, z: number) => ({ start: w[a].start, end: w[z].end, text: w.slice(a, z + 1).map(x => x.text).join(' '), words: w.slice(a, z + 1) });
+    for (const at of [0, 1, 2]) {
+      const p = run(talk(s), { op: 'addCaptions', cues: [cue(0, at), cue(at + 1, 4)] }), q = run(p, ...correct(p, [[1, 2]], 'Reelwire')); sane(q); expect(lines(p).length).toBe(2);
+      expect(text(q)).toBe('open Reelwire and go'); expect(lines(q).join(' ')).toBe('open Reelwire and go'); expect(said(q)[1].start).toBeCloseTo(said(p)[1].start); expect(said(q)[1].end).toBeCloseTo(said(p)[2].end);
+    }
+  });
+  it('corrects every place where the same was heard', () => {
+    const p = titled('real wire is good. I use Real Wire, and real wine too', 3), w = said(p), all = places(w, ['Real', 'Wire']); expect(all).toEqual([[0, 1], [6, 7]]); expect(places(w, ['.'])).toEqual([]); const q = run(p, ...correct(p, all, 'Reelwire')); sane(q);
+    expect(text(q)).toBe('Reelwire is good. I use Reelwire and real wine too'); expect(lines(q).join(' ')).toBe(text(q)); expect(correct(p, all, 'Reelwire').filter(o => o.op === 'updateMedia').length).toBe(1);
+  });
+  it('corrects a word once when the clip is there twice', () => {
+    const p = run(talk('hello wold again', { op: 'addClip', id: 'A', media: 'v', out: 1.2 }, { op: 'addClip', id: 'B', media: 'v', in: 0, out: 1.2 })); expect(text(p)).toBe('hello wold again hello wold again'); expect(text(run(p, ...correct(p, [[1, 1], [4, 4]], 'big world')))).toBe('hello big world again hello big world again');
+  });
+  it('leaves a caption alone that says something else', () => { const p = titled('hello wold again'), c = p.tracks.find(t => t.id === 'captions')!.clips[0], own = run(p, { op: 'updateClips', clips: [c.id], set: { text: { content: 'Something of my own here' } } }), q = run(own, ...correct(own, [[1, 1]], 'world')); expect(text(q)).toBe('hello world again'); expect(lines(q)).toEqual(['Something of my own here']); });
   it('finds words and phrases without minding capitals, signs and accents', () => { const p = talk('Olá, você quer café? Quer sim.'), w = said(p), f = (q: string) => find(w, q); expect(f('quer')).toEqual([[2, 2], [4, 4]]); expect(f('cafe quer')).toEqual([[3, 4]]); expect(f('voce qu')).toEqual([[1, 2]]); expect(f('  ')).toEqual([]); expect(f('nothing')).toEqual([]); });
   it('groups words into paragraphs that end where a thought ends', () => { const w = speak(Array.from({ length: 40 }, (_, i) => `Word${i} goes here now.`).join(' ').replace('Word20', 'Word20')), list: Said[] = w.map((x, i) => ({ ...x, clip: 'A', media: 'v', i })), g = paragraphs(list); expect(g[0][0]).toBe(0); expect(g.at(-1)![1]).toBe(list.length); for (const [a, b] of g) { expect(b - a).toBeLessThan(130); expect(list[b - 1].text.endsWith('.')).toBe(true); } });
 });
@@ -115,6 +132,6 @@ it('a refused operation changes nothing', () => { const p = talk('a b'); expect(
 
 it('undo never takes away what was heard in a file', () => {
   const h = new History(base()); h.run([{ op: 'addClip', id: 'A', media: 'v' }], 'Add'); h.run([{ op: 'updateClips', clips: ['A'], set: { volume: 0.5 } }], 'Volume'); h.undo(); h.learn('v', { words: speak('one two'), heard: [[0, 1]], language: 'en' });
-  expect(text(h.project)).toBe('one two'); h.redo(); expect(text(h.project)).toBe('one two'); expect(h.past.length).toBe(2); h.run(correct(h.project, 0, 'won'), 'Correct'); expect(text(h.project)).toBe('won two'); h.undo(); expect(text(h.project)).toBe('one two'); h.undo(); h.undo(); expect(h.project.media[0].words?.length).toBe(2); expect(h.past.length).toBe(0);
+  expect(text(h.project)).toBe('one two'); h.redo(); expect(text(h.project)).toBe('one two'); expect(h.past.length).toBe(2); h.run(correct(h.project, [[0, 0]], 'won'), 'Correct'); expect(text(h.project)).toBe('won two'); h.undo(); expect(text(h.project)).toBe('one two'); h.undo(); h.undo(); expect(h.project.media[0].words?.length).toBe(2); expect(h.past.length).toBe(0);
   expect(h.future.map(e => e.after.media[0].language)).toEqual(['en', 'en', 'en']);
 });

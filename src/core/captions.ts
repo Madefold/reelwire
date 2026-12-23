@@ -83,15 +83,16 @@ export function fitWords(words: Word[], limit: number): Word[] {
   return [...words.slice(0, i), ...late.map(w => { const start = from + ((limit - from) * at) / all; at += w.text.length; return { ...w, start, end: from + ((limit - from) * at) / all }; })];
 }
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/, TOKEN = /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]|[^\s\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]+/g;
-const space = (a: string, b: string) => (a && !(CJK.test(a.at(-1)!) && CJK.test(b[0])) ? ' ' : '');
+/** What stands between two words. Chinese, Japanese and Thai have no spaces. */
+export const space = (a: string, b: string) => (a && !(CJK.test(a.at(-1)!) && CJK.test(b[0])) ? ' ' : '');
 export const joinWords = (ws: { text: string }[]) => ws.reduce((s, w) => s + space(s, w.text) + w.text, '');
 /** Caption text with only some of its words. Line breaks between words that stay are kept. */
 export function keepWords(text: string, words: { text: string }[], keep: boolean[]): string {
   const found = [...text.matchAll(TOKEN)]; if (found.length !== words.length) return joinWords(words.filter((_, i) => keep[i]));
   let last = -2; return found.reduce((out, m, i) => { if (!keep[i]) return out; const gap = last === i - 1 ? text.slice(found[last].index + found[last][0].length, m.index) : space(out, m[0]); last = i; return out + gap + m[0]; }, '');
 }
-/** Writes one word of a text differently. Empty when the text does not have as many words as its timings say. */
-export function swapWord(text: string, count: number, at: number, word: string): string { const found = [...text.matchAll(TOKEN)], m = found[at]; return found.length !== count ? '' : (text.slice(0, m.index) + word + text.slice(m.index + m[0].length)).replace(/[ \t]{2,}/g, ' ').trim(); }
+/** Writes some words of a text differently, from the first to the last one. Null when the text does not have as many words as its timings say. */
+export function swapWords(text: string, count: number, from: number, last: number, words: string): string | null { const found = [...text.matchAll(TOKEN)], a = found[from], z = found[last]; return found.length !== count ? null : (text.slice(0, a.index) + words + text.slice(z.index + z[0].length)).replace(/[ \t]{2,}/g, ' ').trim(); }
 /** Estimated times for text that has none: every word gets a share of the time that fits its length. */
 export function spread(text: string, seconds: number, from = 0): Word[] {
   const found = text.match(TOKEN) ?? [], all = found.reduce((n, w) => n + w.length, 0); let at = 0;

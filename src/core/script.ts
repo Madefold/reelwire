@@ -1,4 +1,4 @@
-import { joinWords, retime, swapWord } from './captions.ts';
+import { joinWords, retime, swapWords } from './captions.ts';
 import type { Op } from './ops.ts';
 import { clipEnd, type Clip, type Project, type Word } from './types.ts';
 
@@ -156,12 +156,27 @@ export function cleanUp(p: Project, o: CleanUp, levels?: Levels): Cut[] {
 
 // --- reading and correcting ----------------------------------------------------------------------------------------
 
-/** Writes a word differently, in the file and in its caption. No text takes the word out of the script but leaves the video as it is. */
-export function correct(p: Project, at: number, text: string): Op[] {
-  const w = said(p)[at], words = p.media.find(m => m.id === w?.media)?.words; if (!w || !words || words[w.i].text === text.trim()) return [];
-  const ops: Op[] = [{ op: 'updateMedia', media: w.media, set: { words: [...words.slice(0, w.i), ...retime([words[w.i]], text.trim()), ...words.slice(w.i + 1)] } }];
-  for (const c of p.tracks.find(t => t.id === 'captions')?.clips ?? []) { const i = c.words?.findIndex(x => Math.abs(c.start / p.fps + x.start - w.start) < 0.15 && plain(x.text) === plain(w.text)) ?? -1, content = i < 0 ? '' : swapWord(c.text!.content, c.words!.length, i, text.trim()); if (content) ops.push({ op: 'updateClips', clips: [c.id], set: { text: { content } } }); }
-  return ops;
+/** Whether these words also follow each other in one file, so that they can be written differently together. */
+export const inOne = (words: Said[], from: number, last: number): boolean => { const a = words[from], z = words[last]; return !!a && !!z && last >= from && a.media === z.media && z.i - a.i === last - from; };
+/** Every place where exactly this is said. */
+export function places(words: Said[], text: string[]): [number, number][] {
+  const all = words.map(w => plain(w.text)), want = text.map(plain), n = want.length, out: [number, number][] = []; if (!want.join('')) return out;
+  for (let i = 0; i + n <= all.length; i++) if (want.every((w, k) => all[i + k] === w) && inOne(words, i, i + n - 1)) { out.push([i, i + n - 1]); i += n - 1; }
+  return out;
+}
+/** Writes words differently wherever these runs are, in the file and in the captions. No text takes them out of the script but leaves the video as it is. */
+export function correct(p: Project, runs: [number, number][], text: string): Op[] {
+  const words = said(p), next = text.trim(), files = new Map<string, Word[]>(), done = new Set<string>(), captions = (p.tracks.find(t => t.id === 'captions')?.clips ?? []).filter(c => c.words?.length), lines = new Map<string, { content: string; words: Word[] }>(), line = (c: Clip) => lines.get(c.id) ?? { content: c.text!.content, words: c.words! };
+  // From the end of each file to its start, so that the places of the words before stay the same.
+  for (const [from, last] of [...runs].filter(([a, b]) => inOne(words, a, b)).sort((a, b) => words[b[0]].i - words[a[0]].i)) {
+    const old = words.slice(from, last + 1), { media, i } = old[0], file = p.media.find(m => m.id === media)!.words!; if (joinWords(old) === next) continue;
+    const fresh = retime(file.slice(i, i + old.length), next), all = files.get(media) ?? file, key = `${media}:${i}`; if (!done.has(key)) files.set(media, [...all.slice(0, i), ...fresh, ...all.slice(i + old.length)]); done.add(key);
+    // The new words go to the captions the old ones are in, each to the one that is there when it is spoken.
+    const parts: { c: Clip; a: number; z: number; from: number }[] = [];
+    old.forEach((w, k) => { for (const c of captions) { const n = line(c).words.findIndex(x => Math.abs(c.start / p.fps + x.start - w.start) < 0.15 && plain(x.text) === plain(w.text)); if (n < 0) continue; const l = parts.at(-1); if (l?.c === c) l.z = n; else parts.push({ c, a: n, z: n, from: file[i + k].start }); break; } });
+    parts.forEach(({ c, a, z }, k) => { const t = line(c), mine = fresh.filter(w => { const m = (w.start + w.end) / 2; return (!k || m >= parts[k].from) && (!parts[k + 1] || m < parts[k + 1].from); }), content = swapWords(t.content, t.words.length, a, z, joinWords(mine)); if (content !== null) lines.set(c.id, { content, words: retime(t.words, content) }); });
+  }
+  return [...[...lines].map(([id, t]): Op => (t.content ? { op: 'updateClips', clips: [id], set: { text: { content: t.content } } } : { op: 'deleteClips', clips: [id] })), ...[...files].map(([media, w]): Op => ({ op: 'updateMedia', media, set: { words: w } }))];
 }
 
 /** A caption written differently. The same words change in the file, so that script and captions agree. A word that is only left out of the caption is still said. */
