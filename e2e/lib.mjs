@@ -20,6 +20,8 @@ export async function add(p, ...files) {
   if (!(await p.getByRole('button', { name: 'Import files' }).isVisible())) await p.getByRole('tab', { name: 'Media', exact: true }).click();
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Import files' }).click()]); await fc.setFiles(files); await p.waitForTimeout(50); await p.waitForFunction(() => !ed.importing, null, { timeout: 60000 });
 }
+/** Picks an option of a dropdown the way a person does. `where` is a page or a part of it. */
+export async function choose(where, name, id) { const b = where.getByRole('combobox', { name }).first(); await b.click(); await (where.page?.() ?? where).locator(`.pop [role=option][data-value="${id}"]`).click(); }
 /** Runs named checks and remembers which ones failed. */
 export function checks() {
   const bad = [];

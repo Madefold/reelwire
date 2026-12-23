@@ -3,11 +3,12 @@ import { sample } from '../core/evaluate.ts';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
 import type { ClipSettings, Op } from '../core/ops.ts';
-import { clipEnd, findClip, type Clip, type Param, type ParamValue, type TextProps } from '../core/types.ts';
+import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
 import { HOSTED, NAMES, agent, type Message } from './agent.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
 import { ed, useEd, type SideTab } from './editor.ts';
 import { Icon } from './icons.tsx';
+import { Picker } from './pop.tsx';
 
 export function Side() {
   const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
@@ -22,8 +23,8 @@ export function Side() {
 
 // --- adjust ----------------------------------------------------------------------------------------------------------
 function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec"><h3>{title}{extra}</h3>{children}</section>; }
-const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft([{ op: 'updateClips', clips: ids, set }], label);
-const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do([{ op: 'updateClips', clips: ids, set }], label);
+const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft(ed.step([{ op: 'updateClips', clips: ids, set }]), label);
+const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do(ed.step([{ op: 'updateClips', clips: ids, set }]), label);
 const commit = () => ed.commit();
 
 function Adjust() {
@@ -37,6 +38,7 @@ function Adjust() {
       {all(x => x.type === 'generator') && <Section title="Background"><Select label="Kind" value={c.generator!.type} options={listShaders(e.project, 'generator').map(d => ({ id: d.id, name: d.name }))} onChange={v => setAll(ids, { generator: { type: v } }, 'Change background')} /><Params defs={findShader(e.project, 'generator', c.generator!.type)?.params ?? []} values={c.generator!.params} draft={v => draftAll(ids, { generator: { params: v } }, 'Adjust background')} /></Section>}
       {timed && <Section title="Speed and sound">
         <Slider label="Speed" value={c.speed} min={0.25} max={4} step={0.05} unit="x" reset={1} onDraft={v => draftAll(ids, { speed: v }, 'Change speed')} onCommit={commit} />
+        {c.speed !== 1 && <div className="field"><label title="Off makes voices higher when faster and deeper when slower">Keep pitch</label><Toggle label="Keep pitch" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} /></div>}
         {(c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <><Prop c={c} ids={ids} name="volume" label="Volume" min={0} max={2} scale={100} unit="%" reset={1} /><Slider label="Fade in" value={c.fadeIn} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeIn: v }, 'Fade in')} onCommit={commit} /><Slider label="Fade out" value={c.fadeOut} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeOut: v }, 'Fade out')} onCommit={commit} /></>}
       </Section>}
       {seen && c.type !== 'adjustment' && <Section title="Position">
@@ -88,19 +90,21 @@ function AnimatedSlider({ c, name, base, label, draft, single, ...r }: AnimatedP
     <button type="button" className={`kf ${here ? 'on' : animated ? 'some' : ''}`} aria-label={`${here ? 'Remove' : 'Add'} ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
 }
 
+const SPOKEN: { id: Spoken; name: string }[] = [{ id: 'color', name: 'Coloured word' }, { id: 'box', name: 'Box behind it' }, { id: 'grow', name: 'Small jump' }, { id: 'fill', name: 'All words so far' }, { id: 'appear', name: 'Words appear' }];
 function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
   const t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text');
   return (
     <Section title="Text">
       {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={e => d({ content: e.target.value })} onBlur={commit} />}
-      <Select label="Style" value="" options={[{ id: '', name: 'Apply a style' }, ...TEXT_STYLES.map(x => ({ id: x.id, name: x.name }))]} onChange={v => { if (v) setAll(ids, { textStyle: v }, 'Apply text style'); }} />
-      <Select label="Font" value={t.font} options={FONTS_LIST.map(f => ({ id: f, name: f }))} onChange={v => s({ font: v })} />
+      <Select label="Style" value="" placeholder="Apply a style" options={TEXT_STYLES.map(x => ({ id: x.id, name: x.name }))} onChange={v => setAll(ids, { textStyle: v }, 'Apply text style')} />
+      <Select label="Font" value={t.font} options={FONTS_LIST.map(f => ({ id: f, name: f, style: { fontFamily: `"${f}"` } }))} onChange={v => s({ font: v })} />
       <div className="field checks"><label>Capitals</label><Toggle label="Capitals" on={t.uppercase} onChange={v => s({ uppercase: v })} /><label>Italic</label><Toggle label="Italic" on={t.italic} onChange={v => s({ italic: v })} /><label>Shadow</label><Toggle label="Shadow" on={t.shadow} onChange={v => s({ shadow: v })} /></div>
       <Slider label="Size" value={t.size} min={1} max={40} step={0.1} digits={1} onDraft={v => d({ size: v })} onCommit={commit} />
       {(t.font === 'Inter' || t.font === 'Instrument Sans') && <Slider label="Weight" value={t.weight} min={t.font === 'Inter' ? 100 : 400} max={t.font === 'Inter' ? 900 : 700} step={50} onDraft={v => d({ weight: v })} onCommit={commit} />}
       <Color label="Colour" value={t.color} onDraft={v => d({ color: v })} onCommit={commit} />
-      <Color label="Box" value={t.background} onDraft={v => d({ background: v })} onCommit={commit} off={{ set: on => s({ background: on ? '#000000b8' : null }) }} />
+      <Color label="Box" clear value={t.background} onDraft={v => d({ background: v })} onCommit={commit} off={{ set: on => s({ background: on ? '#000000b8' : null }) }} />
       <Color label="Spoken word" value={t.highlight} onDraft={v => d({ highlight: v })} onCommit={commit} off={{ set: on => s({ highlight: on ? '#ffd84a' : null }) }} />
+      {t.highlight && <Select label="Shown as" value={t.spoken} options={SPOKEN} onChange={v => s({ spoken: v })} />}
       <Slider label="Outline" value={t.strokeWidth} min={0} max={30} step={1} onDraft={v => d({ strokeWidth: v })} onCommit={commit} />
       <Slider label="Spacing" value={t.letterSpacing} min={-0.1} max={0.5} step={0.01} reset={0} onDraft={v => d({ letterSpacing: v })} onCommit={commit} />
       <Slider label="Line height" value={t.lineHeight} min={0.8} max={2} step={0.05} onDraft={v => d({ lineHeight: v })} onCommit={commit} />
@@ -180,7 +184,7 @@ function Composer() {
   return (
     <form className={`composer ${agent.run ? 'running' : ''}`} onSubmit={ev => { ev.preventDefault(); send(); }}>
       <textarea id="prompt" ref={ref} rows={1} value={v} disabled={!ready} aria-label="Message to your agent" placeholder={ready ? (n ? 'Ask for any change, or say "this clip"' : 'Ask for any change') : 'Connect an agent to edit by asking'} onChange={ev => set(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); send(); } if (ev.key === 'Escape') ev.currentTarget.blur(); }} />
-      <div>{ready ? both ? <span className="select"><select aria-label="Agent" value={agent.provider} disabled={!!agent.run} onChange={ev => agent.pick(ev.target.value as 'claude' | 'codex')}><option value="claude">Claude Code</option><option value="codex">Codex</option></select><Icon name="down" size={11} /></span> : <span className="which">{NAMES[agent.provider]}</span> : <button type="button" className="link" onClick={() => ed.set({ dialog: 'connect' })}>Connect</button>}<span className="grow" />{agent.run ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={() => agent.stop()}><Icon name="stop" /></button> : <button type="submit" className="send" aria-label="Send" title="Send  (Enter)" disabled={!ready || !v.trim()}><Icon name="send" /></button>}</div>
+      <div>{ready ? both ? <Picker label="Agent" value={agent.provider} disabled={!!agent.run} options={(['claude', 'codex'] as const).map(id => ({ id, name: NAMES[id] }))} onChange={v => agent.pick(v)} /> : <span className="which">{NAMES[agent.provider]}</span> : <button type="button" className="link" onClick={() => ed.set({ dialog: 'connect' })}>Connect</button>}<span className="grow" />{agent.run ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={() => agent.stop()}><Icon name="stop" /></button> : <button type="submit" className="send" aria-label="Send" title="Send  (Enter)" disabled={!ready || !v.trim()}><Icon name="send" /></button>}</div>
     </form>
   );
 }

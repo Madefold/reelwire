@@ -23,7 +23,11 @@ export const FONT_FILES = [
 const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href }));
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
-export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; cancel?: () => void }
+/** Asked in a dialog; `answer` gets what the person chose. */
+export interface Question { title: string; text?: string; action: string; bad?: boolean; answer: (yes: boolean) => void }
+/** A finished export, ready to be watched or saved again. */
+export interface Made { name: string; url: string; result: ExportResult }
+export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'text' | 'transitions' | 'effects' | 'captions';
 export type Dialog = 'export' | 'connect' | 'keys' | null;
@@ -43,6 +47,7 @@ export class Editor {
   side: SideTab = 'agent';
   lib: LibTab = 'media';
   dialog: Dialog = null;
+  question: Question | null = null;
   boxes: Box[] = [];
   /** The main track closes its gaps by itself. */
   magnet = localStorage.getItem('reelwire.magnet') !== '0';
@@ -113,6 +118,11 @@ export class Editor {
   discard() { if (!this.pending) return; this.pending = null; this.changed(); }
   /** For buttons: shows refusals as a message instead of throwing. */
   do(ops: Op[], label: string, merge?: string): string[][] | null { try { return this.run(ops, label, 'you', merge); } catch (e) { this.toast((e as OpError).plain ?? (e as Error).message, true); return null; } }
+  /** "Close gaps" on or off. Turning it on closes the gaps that are there. */
+  setMagnet(on: boolean) {
+    this.set({ magnet: on }); const main = this.project.tracks.find(t => t.id === this.mainId); let at = 0, gap = false; for (const c of main?.clips ?? []) { gap ||= c.start !== at; at = clipEnd(c); }
+    if (on && gap) this.do(this.step([{ op: 'closeGaps', track: main!.id }]), 'Close gaps');
+  }
   /** Titles, captions and short sounds go along when an edit moves the shots they belong to. */
   step(ops: Op[]): Op[] { return this.magnet && ops.length ? [{ op: 'inStep', ops }] : ops; }
   undo() { this.commit(); const e = this.history.undo(); if (e) this.changed(); return e; }
@@ -128,6 +138,8 @@ export class Editor {
   async save() { clearTimeout(this.saving); if (!this.project.media.length && !this.length && !this.history.past.length) return; try { await store.saveProject(this.project); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', this.project.id); } catch (e) { this.toast(`Could not save: ${(e as Error).message}`, true); } }
   select(ids: string[], tab = false) { if (ids.join() !== this.selection.join()) this.commit(); this.selection = ids; if (ids.length && tab) this.side = 'adjust'; this.emit(); }
   toast(text: string, bad = false, action?: Toast['action']) { if (this.toasts.some(t => t.text === text)) return; const t = { id: ++this.n, text, bad, action }; this.toasts = [...this.toasts.slice(-3), t]; this.emit(); setTimeout(() => this.dismiss(t.id), bad || action ? 9000 : 5000); }
+  /** A yes or no question, in the app's own dialog. */
+  ask(q: Omit<Question, 'answer'>): Promise<boolean> { this.question?.answer(false); return new Promise(ok => { this.question = { ...q, answer: yes => { this.question = null; this.emit(); ok(yes); } }; this.emit(); }); }
   dismiss(id: number) { this.toasts = this.toasts.filter(t => t.id !== id); this.emit(); }
 
   // --- projects ---------------------------------------------------------------------------------------------------
@@ -186,9 +198,9 @@ export class Editor {
     if (!on.length && !main && !this.project.tracks.some(t => t.clips.some(c => c.start < this.frame && clipEnd(c) > this.frame))) return this.toast('Move the orange line over a clip to split it.');
     const made = this.do([{ op: 'split', at, clips: on.length ? on : main ? [main.id] : undefined }], 'Split'); if (made?.[0]?.[0]) this.select([made[0][0]]);
   }
-  remove(gap = false) {
+  remove(gap = false, label = 'Delete') {
     if (!this.selection.length) return; const ids = [...this.selection], ops: Op[] = [], main = ids.filter(id => this.isMain(id) && this.magnet && !gap), rest = ids.filter(id => !main.includes(id));
-    if (rest.length) ops.push({ op: 'deleteClips', clips: rest }); if (main.length) ops.push(...this.step([{ op: 'deleteClips', clips: main, ripple: true }])); this.do(ops, ids.length > 1 ? `Delete ${ids.length} clips` : 'Delete clip');
+    if (rest.length) ops.push({ op: 'deleteClips', clips: rest }); if (main.length) ops.push(...this.step([{ op: 'deleteClips', clips: main, ripple: true }])); this.do(ops, ids.length > 1 ? `${label} ${ids.length} clips` : `${label} clip`);
   }
   duplicate(ids: string[]) { if (!ids.length) return; const made = this.do(this.step([{ op: 'duplicateClips', clips: ids }]), ids.length > 1 ? `Duplicate ${ids.length} clips` : 'Duplicate'); if (made) this.select(made.flat()); }
   /** Sets animatable values; when a value already has keyframes, a keyframe is placed at the playhead instead. */
@@ -223,8 +235,8 @@ export class Editor {
 
   // --- jobs -------------------------------------------------------------------------------------------------------
   job(kind: Job['kind'], label: string, work: (j: Job) => Promise<string>): Job {
-    const j: Job = { id: ++this.n, kind, label, done: 0, state: 'running', promise: Promise.resolve('') }; this.jobs.set(j.id, j);
-    j.promise = work(j).then(r => { j.state = 'done'; j.done = 1; j.result = r; return r; }, e => { j.state = 'failed'; j.result = (e as Error).message; throw e; }).finally(() => { this.emit(); setTimeout(() => { if (j.state !== 'running') { this.jobs.delete(j.id); this.emit(); } }, 600000); });
+    const j: Job = { id: ++this.n, kind, label, done: 0, state: 'running', startedAt: Date.now(), promise: Promise.resolve('') }; this.jobs.set(j.id, j);
+    j.promise = work(j).then(r => { j.state = 'done'; j.done = 1; j.result = r; return r; }, e => { j.state = 'failed'; j.result = (e as Error).message; throw e; }).finally(() => { this.emit(); setTimeout(() => { if (j.state !== 'running') { if (j.made) URL.revokeObjectURL(j.made.url); this.jobs.delete(j.id); this.emit(); } }, 600000); });
     j.promise.catch(() => {}); this.emit(); return j;
   }
   export(o: ExportOptions, deliver: (f: File, r: ExportResult) => Promise<string>): Job {

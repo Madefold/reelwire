@@ -61,7 +61,9 @@ function useThumbs(kind: 'effect' | 'transition' | 'generator', list: ShaderDef[
         const on = (clips: Clip[]) => ({ ...base, tracks: [{ ...base.tracks[0], clips }] });
         if (kind === 'generator') return { project: on([gen('g', d.id, 0)]), frame: 30 };
         if (kind === 'effect') { const c = basis ? plain(basis, 0, 60, Math.max(0, Math.min(basis.duration - 2, basis.duration * 0.4))) : gen('g', 'waves', 0); return { project: on([{ ...c, effects: [{ id: 'x', type: d.id, enabled: true, params: defaultParams(d) }] }]), frame: 12 }; }
-        const t = p.tracks.find(x => x.clips.some(c => c.id === basis?.id)), i = t?.clips.findIndex(c => c.id === basis?.id) ?? -1, a = i > 0 ? plain(t!.clips[i - 1], 0, 60, Math.max(0, t!.clips[i - 1].duration - 60)) : gen('a', 'waves', 0), b = basis && i > 0 ? plain(basis, 60, 60) : gen('b', 'gradient', 60);
+        const t = p.tracks.find(x => x.clips.some(c => c.id === basis?.id)), i = t?.clips.findIndex(c => c.id === basis?.id) ?? -1, before = i > 0 ? t!.clips[i - 1] : null, a = before ? plain(before, 0, 60, Math.max(0, before.duration - 60)) : gen('a', 'waves', 0);
+        // Two parts of the same video look alike, and then a wipe or an iris shows nothing at all.
+        const b = before && basis && basis.mediaId !== before.mediaId ? plain(basis, 60, 60) : gen('b', 'gradient', 60);
         for (const c of [a, b]) c.duration = Math.min(60, sourceFrames({ ...base, fps: 30 } as Project, c)); if (a.duration < 60) { b.start = a.duration; }
         return { project: on([a, { ...b, transition: { type: d.id, duration: 0.8, params: defaultParams(d) } }]), frame: b.start - (d.id === 'dip' ? 6 : 1) };
       };

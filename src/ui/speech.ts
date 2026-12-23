@@ -8,7 +8,7 @@ function recognise(audio: Float32Array, language: string | undefined, size: 'bas
   return new Promise((ok, no) => {
     const stop = () => { w.terminate(); worker = null; }; j.cancel = () => { stop(); no(new Error('Cancelled')); };
     w.onerror = e => { stop(); no(new Error(e.message || 'Speech recognition could not start')); };
-    w.onmessage = ({ data: d }) => { if (d.loading !== undefined) { j.note = `Downloading the speech model, ${Math.round(d.loading * 100)}%`; ed.emit(); } else if (d.done !== undefined) { j.note = undefined; j.done = d.done; ed.emit(); } else if (d.error) no(new Error(/fetch|network/i.test(d.error) ? 'The speech model could not be downloaded. Check the internet connection and try again.' : d.error)); else ok(d.words); };
+    w.onmessage = ({ data: d }) => { if (d.loading !== undefined) { j.note = `Downloading the speech model, ${Math.round(d.loading * 100)}%`; ed.emit(); } else if (d.done !== undefined) { j.note = undefined; j.done = d.done; ed.emit(); } else if (d.error) { console.warn('Speech recognition:', d.error); no(new Error(/fetch|network/i.test(d.error) ? 'The speech model could not be downloaded. Check the internet connection and try again.' : d.error)); } else ok(d.words); };
     w.postMessage({ audio, language, size }, [audio.buffer]);
   });
 }

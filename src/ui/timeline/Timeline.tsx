@@ -1,76 +1,28 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Op } from '../core/ops.ts';
-import { findShader } from '../core/registry.ts';
-import { clipEnd, findClip, newId, projectFrames, type Clip, type Media, type Track } from '../core/types.ts';
-import { MIME, addItem, applyShader, dragging, editText, itemOps, type Item } from './actions.ts';
-import { agent } from './agent.ts';
-import { IconButton, Modal } from './controls.tsx';
-import { ed, timecode, useEd } from './editor.ts';
-import { Icon } from './icons.tsx';
+import type { Op } from '../../core/ops.ts';
+import { clipEnd, findClip, newId, projectFrames, type Track } from '../../core/types.ts';
+import { addItem, applyShader, dragging, itemOps, type Item } from '../actions.ts';
+import { agent } from '../agent.ts';
+import { IconButton } from '../controls.tsx';
+import { ed, useEd } from '../editor.ts';
+import { Icon } from '../icons.tsx';
+import { byKeyboard } from '../keys.ts';
+import { MenuButton, PopMenu } from '../pop.tsx';
+import { AddVideo } from './AddVideo.tsx';
+import { ClipView, Cut, Head, type Part } from './ClipView.tsx';
+import { hasSound } from './clips.ts';
+import { clipMenu, laneMenu } from './menus.ts';
 
 const HEAD = 124, RULER = 26, NEAR = 8;
 const heightOf = (t: Track, main: boolean) => (main ? 62 : t.kind === 'audio' ? 48 : t.id === 'captions' ? 30 : 38);
-const icons: Record<Clip['type'], string> = { video: 'media', audio: 'wave', image: 'pic', text: 'text', generator: 'pic', adjustment: 'effects' };
 
 interface Ghost { track: string | null; kind: Track['kind']; at: number; len: number; edge: number | null; line: number | null }
-
-function AddVideo({ frame, close, reveal }: { frame: number; close: () => void; reveal: (frame: number) => void }) {
-  const e = useEd(), p = e.project, input = useRef<HTMLInputElement>(null);
-  const [mode, choose] = useState<'insert' | 'end' | 'layer'>(frame ? 'insert' : 'end');
-  const videos = p.media.filter(m => m.kind === 'video' && !e.missing.has(m.id));
-  const choices = [
-    ['insert', 'Insert at orange line', 'Split the main clip here and move the rest of this track right. Other tracks stay in place.'],
-    ['end', 'Add to end', 'Continue after the last video on the main track.'],
-    ['layer', 'Overlay at orange line', 'Play both videos together on separate tracks. Both audio tracks will play.'],
-  ] as const;
-  function place(media: Media) {
-    if (ed.project.id !== p.id) return;
-    const id = newId('c'), ops: Op[] = [];
-    let track = ed.mainId;
-    if (mode === 'layer') {
-      track = newId('vis');
-      ops.push({ op: 'addTrack', kind: 'visual', id: track });
-    }
-    ops.push({ op: 'addClip', media: media.id, id, track, at: mode === 'end' ? undefined : frame / p.fps,
-      insert: mode === 'insert' ? 'exact' : false });
-    if (!ed.do(ops, 'Add video · ' + media.name)) return;
-    ed.select([id], mode === 'layer');
-    reveal(findClip(ed.project, id)!.clip.start);
-    close();
-  }
-  async function importVideo(file: File) {
-    const [m] = await ed.addFiles([{ name: file.name, file }], { place: false });
-    if (!m || !input.current?.closest('dialog')?.open) return;
-    if (m.kind !== 'video') { ed.toast('Choose a video file.', true); return; }
-    place(m);
-  }
-  return <Modal title="Add video" onClose={close}>
-    <p className="note">Orange line · {timecode(frame, p.fps)}</p>
-    <fieldset className="video-placement" disabled={!!e.importing}>
-      <legend className="sr">Where to add the video</legend>
-      {choices.map(([value, title, detail]) => <label key={value}>
-        <input type="radio" name="placement" checked={mode === value} onChange={() => choose(value)} />
-        <span><b>{title}</b><small>{detail}</small></span>
-      </label>)}
-    </fieldset>
-    <input hidden ref={input} type="file" accept="video/*,.mkv,.mov,.webm" onChange={ev => {
-      const file = ev.target.files?.[0]; ev.target.value = ''; if (file) void importVideo(file);
-    }} />
-    <button type="button" className="btn primary wide" disabled={!!e.importing} onClick={() => input.current?.click()}>
-      <Icon name="plus" />{e.importing ? 'Reading video…' : 'Choose video from device'}
-    </button>
-    {!!videos.length && <><h3>Or use a video from Media</h3><div className="video-library">{videos.map(m =>
-      <button type="button" key={m.id} disabled={!!e.importing} onClick={() => place(m)} title={m.name}>
-        <Icon name="media" /><span>{m.name}</span><small>{timecode(Math.round(m.duration * p.fps), p.fps)}</small>
-      </button>)}</div></>}
-  </Modal>;
-}
 
 export function Timeline() {
   const e = useEd(), p = e.project, fps = p.fps, total = projectFrames(p), scroller = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null);
   const [addingAt, setAddingAt] = useState<number | null>(null);
   const [pps, setPps] = useState(60), ppf = pps / fps, live = useRef({ ppf, pps }); live.current = { ppf, pps };
-  const [win, setWin] = useState({ x: 0, w: 1200 }), [ghost, setGhost] = useState<Ghost | null>(null), [moving, setMoving] = useState<string[]>([]), [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null), [line, setLine] = useState<number | null>(null);
+  const [win, setWin] = useState({ x: 0, w: 1200 }), [ghost, setGhost] = useState<Ghost | null>(null), [pack, setPack] = useState<Ghost[]>([]), [menu, setMenu] = useState<{ x: number; y: number; track?: string } | null>(null), [moving, setMoving] = useState<string[]>([]), [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null), [line, setLine] = useState<number | null>(null);
   const visual = p.tracks.filter(t => t.kind === 'visual'), rows = [...visual].reverse().concat(p.tracks.filter(t => t.kind === 'audio')), main = visual[0]?.id;
 
   // Only what is near the visible part is drawn. The window moves in steps, so most scrolling draws nothing new.
@@ -114,7 +66,7 @@ export function Timeline() {
   };
   const scrub = (ev: React.PointerEvent) => { if (ev.button) return; ev.preventDefault(); const go = (x: number) => ed.seek(ed.snap && !ev.altKey ? snap(frameAt(x), 0, [], false)[0] : frameAt(x)); ed.seek(frameAt(ev.clientX)); track(m => { autoScroll(m.clientX); go(m.clientX); }, () => {}); };
 
-  const grab = useCallback((ev: React.PointerEvent, id: string, part: 'body' | 'start' | 'end') => {
+  const grab = useCallback((ev: React.PointerEvent, id: string, part: Part) => {
     if (ev.button) return; ev.stopPropagation(); ev.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); const add = ev.shiftKey || ev.ctrlKey || ev.metaKey, was = ed.selection.includes(id);
     if (add) { ed.select(was ? ed.selection.filter(x => x !== id) : [...ed.selection, id]); if (part === 'body') return; } else if (!was) ed.select([id], true); else if (ed.side !== 'adjust') ed.set({ side: 'adjust' });
     const f0 = frameAt(ev.clientX), x0 = ev.clientX, found = findClip(ed.project, id)!, c0 = found.clip; let active = false;
@@ -122,25 +74,46 @@ export function Timeline() {
       const ripple = ed.magnet && found.track.id === ed.mainId;
       track(m => {
         if (!active && Math.abs(m.clientX - x0) < 2) return; active = true; autoScroll(m.clientX); const edge = part === 'start' ? c0.start : clipEnd(c0), [f, l] = snap(edge + frameAt(m.clientX) - f0, 0, [id], m.altKey); setLine(l);
-        const to = part === 'start' ? Math.min(f, clipEnd(c0) - 1) : Math.max(f, c0.start + 1); ed.draft([{ op: 'trimClip', clip: id, [part]: to / ed.project.fps, ripple }], 'Trim clip', part === 'end' ? Math.max(0, to - 1) : ripple ? c0.start : to);
+        const to = part === 'start' ? Math.min(f, clipEnd(c0) - 1) : Math.max(f, c0.start + 1); ed.draft(ed.step([{ op: 'trimClip', clip: id, [part]: to / ed.project.fps, ripple }]), 'Trim clip', part === 'end' ? Math.max(0, to - 1) : ripple ? c0.start : to);
       }, ok => { setLine(null); if (!active) return; if (ok) { ed.commit(); void ed.view.call('seek', ed.frame); } else ed.discard(); });
       return;
     }
-    const ids = ed.selection.includes(id) ? [...ed.selection] : [id]; let g: Ghost | null = null;
+    const ids = ed.selection.includes(id) ? [...ed.selection] : [id], all = ids.map(x => findClip(ed.project, x)!), first = Math.min(...all.map(x => x.clip.start)); let g: Ghost | null = null, by = 0;
     track(m => {
       if (!active && Math.hypot(m.clientX - x0, m.clientY - ev.clientY) < 4) return; if (!active) { active = true; setMoving(ids); } autoScroll(m.clientX);
-      const [at, l] = snap(c0.start + frameAt(m.clientX) - f0, c0.duration, ids, m.altKey); let t = ids.length > 1 ? found.track : rowAt(m.clientY); const kind = found.track.kind;
-      if (t === 'above') { g = kind === 'visual' ? { track: null, kind, at, len: c0.duration, edge: null, line: l } : null; } else { if (!t || t.kind !== kind) t = found.track; g = { track: t.id, kind, at, len: c0.duration, edge: ids.length > 1 ? null : landing(t, at, c0.duration, ids), line: l }; }
-      setGhost(g); setLine(l);
+      const [at, l] = snap(c0.start + frameAt(m.clientX) - f0, c0.duration, ids, m.altKey), kind = found.track.kind; setLine(l);
+      if (all.length > 1) {
+        by = Math.max(at - c0.start, -first); const lead = all.filter(x => x.track.id === ed.mainId).sort((a, b) => a.clip.start - b.clip.start)[0], edge = lead ? landing(lead.track, lead.clip.start + by, lead.clip.duration, ids) : null;
+        setPack(all.flatMap(({ clip: c, track: t }): Ghost[] => (edge !== null && t.id === ed.mainId ? (c === lead.clip ? [{ track: t.id, kind: t.kind, at: c.start + by, len: c.duration, edge, line: null }] : []) : [{ track: t.id, kind: t.kind, at: c.start + by, len: c.duration, edge: null, line: null }]))); return;
+      }
+      let t = rowAt(m.clientY);
+      if (t === 'above') g = kind === 'visual' ? { track: null, kind, at, len: c0.duration, edge: null, line: l } : null; else { if (!t || t.kind !== kind) t = found.track; g = { track: t.id, kind, at, len: c0.duration, edge: landing(t, at, c0.duration, ids), line: l }; }
+      setGhost(g);
     }, ok => {
-      setGhost(null); setMoving([]); setLine(null); if (!active) { if (was && !add) ed.select([id], true); return; } if (!ok || !g) return;
-      const s = (f: number) => f / ed.project.fps;
-      if (ids.length > 1) { const d = Math.max(g.at - c0.start, -Math.min(...ids.map(x => findClip(ed.project, x)!.clip.start))), list = ids.map(x => findClip(ed.project, x)!.clip).sort((a, b) => (d > 0 ? b.start - a.start : a.start - b.start)); if (d) ed.do(list.map(c => ({ op: 'moveClip', clip: c.id, at: s(c.start + d) })), `Move ${ids.length} clips`); return; }
-      const ops: Op[] = []; let to = g.track; if (!to) { to = newId('vis'); ops.push({ op: 'addTrack', kind: g.kind, id: to }); } if (to === found.track.id && g.at === c0.start) return;
-      ops.push({ op: 'moveClip', clip: id, at: s(g.at), track: to, insert: true }); if (ed.magnet && (to === ed.mainId || found.track.id === ed.mainId)) ops.push({ op: 'closeGaps', track: ed.mainId! });
-      if (found.track.clips.length === 1 && found.track.id !== to && found.track.id !== ed.mainId && found.track.kind === 'visual') ops.push({ op: 'deleteTrack', track: found.track.id }); ed.do(ops, 'Move clip');
+      setGhost(null); setPack([]); setMoving([]); setLine(null); if (!active) { if (was && !add) ed.select([id], true); return; } if (!ok) return;
+      const s = (f: number) => f / ed.project.fps, pull = (yes: boolean): Op[] => (ed.magnet && yes ? [{ op: 'closeGaps', track: ed.mainId! }] : []);
+      if (all.length > 1) { if (by) ed.do(ed.step([{ op: 'moveClips', moves: all.map(x => ({ clip: x.clip.id, at: s(x.clip.start + by) })) }, ...pull(all.some(x => x.track.id === ed.mainId))]), `Move ${ids.length} clips`); return; }
+      if (!g) return; const ops: Op[] = []; let to = g.track; if (!to) { to = newId('vis'); ops.push({ op: 'addTrack', kind: g.kind, id: to }); } if (to === found.track.id && g.at === c0.start) return;
+      ops.push({ op: 'moveClip', clip: id, at: s(g.at), track: to, insert: true }, ...pull(to === ed.mainId || found.track.id === ed.mainId));
+      if (found.track.clips.length === 1 && found.track.id !== to && found.track.id !== ed.mainId && found.track.kind === 'visual') ops.push({ op: 'deleteTrack', track: found.track.id }); ed.do(ed.step(ops), 'Move clip');
     });
   }, []);
+
+  /** Arrow keys go from clip to clip once Tab has brought someone here. */
+  const walk = useCallback((ev: React.KeyboardEvent, id: string) => {
+    if (ev.target !== ev.currentTarget || ev.ctrlKey || ev.metaKey || ev.altKey) return; const f = findClip(ed.project, id), k = ev.key; if (!f) return;
+    if (k === 'Enter' || (k === ' ' && byKeyboard)) { ed.select(ev.shiftKey ? (ed.selection.includes(id) ? ed.selection.filter(x => x !== id) : [...ed.selection, id]) : [id], !ev.shiftKey); ev.preventDefault(); ev.stopPropagation(); return; }
+    if (!byKeyboard || ev.shiftKey || !k.startsWith('Arrow')) return; ev.preventDefault(); ev.stopPropagation();
+    const mid = (c: { start: number; duration: number }) => Math.abs(c.start + c.duration / 2 - f.clip.start - f.clip.duration / 2), order = [...scroller.current!.querySelectorAll<HTMLElement>('[data-track]')].map(el => ed.project.tracks.find(t => t.id === el.dataset.track)!), i = f.track.clips.indexOf(f.clip);
+    const next = k === 'ArrowRight' ? f.track.clips[i + 1] : k === 'ArrowLeft' ? f.track.clips[i - 1] : (k === 'ArrowUp' ? order.slice(0, order.indexOf(f.track)).reverse() : order.slice(order.indexOf(f.track) + 1)).find(t => t.clips.length)?.clips.reduce((a, b) => (mid(b) < mid(a) ? b : a));
+    if (next) { ed.select([next.id]); reveal(next.start); requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-clip="${next.id}"]`)?.focus()); }
+  }, []);
+  /** Brings a moment into view when it is not. */
+  const reveal = useCallback((frame: number) => { const s = scroller.current, x = frame * live.current.ppf; if (s && (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth - HEAD - 80)) s.scrollLeft = Math.max(0, x - 80); }, []);
+  const ask = useCallback((ev: React.MouseEvent, id: string) => { ev.preventDefault(); ev.stopPropagation(); if (!ed.selection.includes(id)) ed.select([id]); setMenu({ x: ev.clientX, y: ev.clientY }); }, []);
+  // The clip that had the focus was deleted or split: stay in the timeline instead of starting at the top of the page again.
+  const stop = e.selection.find(id => findClip(p, id)) ?? rows.find(t => t.clips.length)?.clips[0]?.id, inside = useRef(false);
+  useEffect(() => { if (inside.current && byKeyboard && document.activeElement === document.body) scroller.current?.querySelector<HTMLElement>('[data-clip][tabindex="0"]')?.focus(); });
 
   const lane = (ev: React.PointerEvent) => {
     if (ev.button) return; const s = scroller.current!, r = s.getBoundingClientRect(), x0 = ev.clientX, y0 = ev.clientY; let b: typeof box = null; ev.preventDefault(); (document.activeElement as HTMLElement | null)?.blur();
@@ -167,15 +140,7 @@ export function Timeline() {
   const inner = Math.max(total * ppf + 400, (scroller.current?.clientWidth ?? 800) - HEAD), y = (id: string) => { let top = RULER; for (const t of rows) { if (t.id === id) return top; top += heightOf(t, t.id === main) + 1; } return top; };
   return (
     <section className={`timeline ${agent.working ? 'agent-at-work' : ''}`} aria-label="Timeline">
-      {addingAt !== null && <AddVideo frame={addingAt} close={() => setAddingAt(null)} reveal={frame => {
-        ed.seek(frame);
-        requestAnimationFrame(() => {
-          const s = scroller.current;
-          if (!s) return;
-          const x = frame * live.current.ppf;
-          if (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth - HEAD - 80) s.scrollLeft = Math.max(0, x - 80);
-        });
-      }} />}
+      {addingAt !== null && <AddVideo frame={addingAt} close={() => setAddingAt(null)} reveal={frame => { ed.seek(frame); requestAnimationFrame(() => reveal(frame)); }} />}
       <div className="tl-bar">
         {!!total && <button type="button" className="tool add-video" onClick={() => {
           if (e.playing) e.pause();
@@ -183,10 +148,10 @@ export function Timeline() {
         }}><Icon name="plus" />Add video</button>}
         <button type="button" className="tool" title="Cut in two at the orange line  (S)" disabled={!total} onClick={() => e.split()}><Icon name="split" />Split</button>
         <IconButton icon="trash" label="Delete" keys="Del" disabled={!e.selection.length} onClick={() => e.remove()} />
-        <IconButton icon="copy" label="Duplicate" keys="Ctrl+D" disabled={!e.selection.length} onClick={() => e.duplicate(e.selection)} />
+        <MenuButton icon="more" label="More" title="Copy, paste and more" items={clipMenu} />
         <span className="sep" />
-        <button type="button" className={`tool ${e.magnet ? 'on' : ''}`} aria-pressed={e.magnet} title="When on, the main track has no empty spaces  (M)" onClick={() => e.set({ magnet: !e.magnet })}><Icon name="magnet" />Close gaps</button>
-        <button type="button" className={`tool ${e.snap ? 'on' : ''}`} aria-pressed={e.snap} title="When on, clips line up with each other as you drag  (N)" onClick={() => e.set({ snap: !e.snap })}><Icon name="snap" />Snap</button>
+        <button type="button" className={`tool ${e.magnet ? 'on' : ''}`} aria-pressed={e.magnet} title="No empty spaces on the main track. Titles and captions stay with their shot  (M)" onClick={() => e.setMagnet(!e.magnet)}><Icon name="magnet" />Close gaps</button>
+        <button type="button" className={`tool ${e.snap ? 'on' : ''}`} aria-pressed={e.snap} title="Clips line up with each other as you drag  (N)" onClick={() => e.set({ snap: !e.snap })}><Icon name="snap" />Snap</button>
         <span className="grow" />
         {agent.working > 0 && <span className="at-work">{agent.agents[0]?.name ?? 'Agent'} is editing</span>}
         <span className="grow" />
@@ -195,68 +160,39 @@ export function Timeline() {
         <IconButton icon="plus" label="Zoom in" keys="+" onClick={() => zoom(pps * 1.4)} />
         <IconButton icon="fit" label="Fit the whole video" keys="Shift+Z" onClick={fit} />
       </div>
-      <div className="tl-scroll" ref={scroller} onScroll={measure} onDragOver={over} onDragLeave={ev => { if (!ev.currentTarget.contains(ev.relatedTarget as Node)) { setGhost(null); setLine(null); } }} onDrop={drop} data-testid="timeline">
+      <div className="tl-scroll" ref={scroller} onScroll={measure} onDragOver={over} onDragLeave={ev => { if (!ev.currentTarget.contains(ev.relatedTarget as Node)) { setGhost(null); setLine(null); } }} onDrop={drop} onFocus={() => { inside.current = true; }} onBlur={ev => { if (ev.relatedTarget && !ev.currentTarget.contains(ev.relatedTarget as Node)) inside.current = false; }} data-testid="timeline">
         <div className="tl-inner" style={{ width: HEAD + inner }}>
           <div className="ruler" style={{ height: RULER }}><div className="corner" style={{ width: HEAD }} /><div className="ticks" onPointerDown={scrub} data-testid="ruler"><Ticks pps={pps} fps={fps} x={win.x} w={win.w} /></div></div>
           {rows.map(t => (
             <div className={`row ${t.kind} ${t.id === main ? 'main' : ''} ${t.hidden || t.muted ? 'off' : ''}`} key={t.id} data-track={t.id} style={{ height: heightOf(t, t.id === main) }}>
-              <Head t={t} main={t.id === main} />
-              <div className="lane" onPointerDown={lane}>
-                {t.clips.map((c, i) => { const x = c.start * ppf, w = c.duration * ppf; if (x + w < win.x || x > win.x + win.w) return null; const m = p.media.find(q => q.id === c.mediaId), joined = i > 0 && c.start - clipEnd(t.clips[i - 1]) <= 1;
-                  return <ClipView key={c.id} c={c} m={m} x={x} w={w} h={heightOf(t, t.id === main) - 6} from={Math.max(0, win.x - x)} to={Math.min(w, win.x + win.w - x)} pps={pps} fps={fps} selected={e.selection.includes(c.id)} fading={moving.includes(c.id)} strip={c.mediaId ? e.strips.get(c.mediaId) : undefined} levels={c.mediaId ? e.levels.get(c.mediaId) : undefined} glow={e.touched.get(c.id) ?? 0} joined={joined && t.kind === 'visual' && t.id !== 'captions'} lost={!!c.mediaId && e.missing.has(c.mediaId)} grab={grab} />; })}
+              <Head t={t} width={HEAD} sound={t.kind === 'audio' || t.id === main || t.clips.some(hasSound)} />
+              <div className="lane" role="group" aria-label={t.name} onPointerDown={lane} onContextMenu={ev => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, track: t.id }); }}>
+                {t.clips.map(c => { const x = c.start * ppf, w = c.duration * ppf; if (x + w < win.x || x > win.x + win.w) return null; const m = p.media.find(q => q.id === c.mediaId);
+                  return <ClipView key={c.id} c={c} m={m} x={x} w={w} h={heightOf(t, t.id === main) - 6} from={Math.max(0, win.x - x)} to={Math.min(w, win.x + win.w - x)} pps={pps} fps={fps} selected={e.selection.includes(c.id)} fading={moving.includes(c.id)} strip={c.mediaId ? e.strips.get(c.mediaId) : undefined} levels={c.mediaId ? e.levels.get(c.mediaId) : undefined} glow={e.touched.get(c.id) ?? 0} lost={!!c.mediaId && e.missing.has(c.mediaId)} stop={c.id === stop} grab={grab} walk={walk} menu={ask} />; })}
+                {t.kind === 'visual' && t.id !== 'captions' && !moving.length && t.clips.map((c, i) => { const x = c.start * ppf, w = c.duration * ppf; return i && c.start - clipEnd(t.clips[i - 1]) <= 1 && w > 14 && x > win.x - 40 && x < win.x + win.w ? <Cut key={c.id} c={c} x={x} w={w} h={heightOf(t, t.id === main) - 6} /> : null; })}
                 {t.id === main && !total && <p className="hint">Videos you add line up here</p>}
               </div>
             </div>
           ))}
           <div className="rest" style={{ marginLeft: HEAD }} onPointerDown={lane} />
-          {ghost && <div className={`ghost ${ghost.kind}`} style={{ left: HEAD + (ghost.edge ?? ghost.at) * ppf, width: ghost.edge !== null ? 3 : Math.max(2, ghost.len * ppf), top: ghost.track ? y(ghost.track) + 3 : ghost.kind === 'visual' ? RULER - 3 : y(''), height: ghost.track ? heightOf(p.tracks.find(t => t.id === ghost.track)!, ghost.track === main) - 6 : 4 }} data-edge={ghost.edge !== null || undefined} />}
+          {[...(ghost ? [ghost] : []), ...pack].map((g, i) => <div key={i} className={`ghost ${g.kind}`} style={{ left: HEAD + (g.edge ?? g.at) * ppf, width: g.edge !== null ? 3 : Math.max(2, g.len * ppf), top: g.track ? y(g.track) + 3 : g.kind === 'visual' ? RULER - 3 : y(''), height: g.track ? heightOf(p.tracks.find(t => t.id === g.track)!, g.track === main) - 6 : 4 }} data-edge={g.edge !== null || undefined} />)}
           {line !== null && <i className="snapline" style={{ left: HEAD + line * ppf }} />}
           <div className="playhead" ref={head} style={{ left: HEAD }}><b onPointerDown={scrub} /></div>
           {box && <div className="marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
         </div>
       </div>
+      {menu && <PopMenu at={menu} label={menu.track ? 'Track' : 'Clip'} items={menu.track ? laneMenu(p.tracks.find(t => t.id === menu.track) ?? p.tracks[0]) : clipMenu()} onClose={() => setMenu(null)} />}
     </section>
   );
 }
 
 function addMagnetic(item: Item, at: number, track: string) {
   const r = itemOps(item, at, track); if (!r) return; const main = track === ed.mainId && ed.magnet;
-  if (ed.do([...r.ops, ...(main ? [{ op: 'closeGaps', track } as Op] : [])], r.label)) ed.select([r.id], item.kind !== 'media');
+  if (ed.do(ed.step([...r.ops, ...(main ? [{ op: 'closeGaps', track } as Op] : [])]), r.label)) ed.select([r.id], item.kind !== 'media');
 }
-
-const Head = memo(function Head({ t, main }: { t: Track; main: boolean }) {
-  return <div className="head" style={{ width: HEAD }} onPointerDown={e => e.stopPropagation()}><span className="track-name" title={t.name}>{t.name}</span>
-    {t.kind === 'visual' ? <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} label={t.hidden ? `Show ${t.name}` : `Hide ${t.name}`} on={t.hidden} onClick={() => ed.do([{ op: 'updateTrack', track: t.id, hidden: !t.hidden }], t.hidden ? 'Show track' : 'Hide track')} /> : null}
-    {t.kind === 'audio' || main ? <IconButton icon={t.muted ? 'mute' : 'sound'} label={t.muted ? `Unmute ${t.name}` : `Mute ${t.name}`} on={t.muted} onClick={() => ed.do([{ op: 'updateTrack', track: t.id, muted: !t.muted }], t.muted ? 'Unmute track' : 'Mute track')} /> : null}</div>;
-});
 
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const Ticks = memo(function Ticks({ pps, x, w }: { pps: number; fps: number; x: number; w: number }) {
   const step = STEPS.find(s => s * pps >= 74) ?? 3600, out = [], from = Math.max(0, Math.floor(x / pps / step)), to = Math.ceil((x + w) / pps / step);
   for (let i = from; i <= to; i++) { const s = i * step, m = Math.floor(s / 60), r = s - m * 60; out.push(<span key={i} style={{ left: s * pps }}>{m}:{step < 1 ? r.toFixed(1).padStart(4, '0') : String(Math.round(r)).padStart(2, '0')}</span>); } return <>{out}</>;
 });
-
-interface ClipProps { c: Clip; m?: Media; x: number; w: number; h: number; from: number; to: number; pps: number; fps: number; selected: boolean; fading: boolean; strip?: ImageBitmap[]; levels?: Float32Array; glow: number; joined: boolean; lost: boolean; grab: (e: React.PointerEvent, id: string, part: 'body' | 'start' | 'end') => void }
-const ClipView = memo(function ClipView({ c, m, x, w, h, from, to, pps, fps, selected, fading, strip, levels, glow, joined, lost, grab }: ClipProps) {
-  const canvas = useRef<HTMLCanvasElement>(null), draws = c.type === 'video' || c.type === 'audio' || c.type === 'image', span = Math.max(0, to - from);
-  useEffect(() => {
-    const cv = canvas.current; if (!cv || !span) return; const d = devicePixelRatio || 1, g = cv.getContext('2d')!; cv.width = Math.max(1, Math.round(span * d)); cv.height = Math.round(h * d); g.scale(d, d); const both = c.type === 'video' && m?.hasAudio && h > 44, top = both ? h - 18 : h;
-    if (strip?.length && c.type !== 'audio') { const s = strip[0], tw = (s.width / s.height) * top; for (let i = Math.floor(from / tw); i * tw < to; i++) { const t = c.in + (((i + 0.5) * tw) / pps) * c.speed, b = strip[Math.max(0, Math.min(strip.length - 1, Math.floor((t / (m?.duration || 1)) * strip.length)))] ?? s; try { g.drawImage(b, i * tw - from, 0, tw + 0.5, top); } catch { /* being replaced */ } } }
-    if (levels?.length && (c.type === 'audio' || both)) {
-      const y0 = c.type === 'audio' ? 15 : top, H = h - y0, vol = Math.min(1.5, c.volume); g.fillStyle = getComputedStyle(cv).color;
-      for (let px = 0; px < span; px += 2) { const a = Math.floor((c.in + ((from + px) / pps) * c.speed) * 100), b = Math.max(a + 1, Math.ceil((c.in + ((from + px + 2) / pps) * c.speed) * 100)); let v = 0; const jump = Math.max(1, Math.floor((b - a) / 40)); for (let i = a; i < b; i += jump) v = Math.max(v, levels[i * 2] ?? 0); const t = (from + px) / pps, D = c.duration / fps, fade = Math.min(1, c.fadeIn ? t / c.fadeIn : 1, c.fadeOut ? (D - t) / c.fadeOut : 1), k = Math.max(0.6, Math.min(H, Math.sqrt(v) * vol * fade * H)); g.fillRect(px, h - k, 1.4, k); }
-    }
-  }, [c, m, from, to, pps, h, strip, levels]);
-  const fresh = Date.now() - glow < 2500, name = c.type === 'text' ? c.text!.content.replace(/\n/g, ' ') : c.name;
-  return (
-    <div className={`clip ${c.type} ${selected ? 'selected' : ''} ${fading ? 'fading' : ''} ${lost ? 'lost' : ''}`} data-clip={c.id} style={{ left: x, width: Math.max(2, w - 1), height: h }} onPointerDown={e => grab(e, c.id, 'body')} onDoubleClick={() => (c.type === 'text' ? editText() : ed.set({ side: 'adjust' }))} role="button" aria-label={`${c.type} clip ${name}, ${timecode(c.start, fps)}`} aria-pressed={selected}>
-      {draws && <canvas ref={canvas} style={{ left: from, width: span, height: h }} />}
-      {w > 26 && <span className="clip-name" style={{ left: Math.max(0, Math.min(from + 300, w - 60)) > 300 && from > 0 ? from + 300 : 0 }}>{w > 44 && <Icon name={icons[c.type]} size={11} />}{lost ? `Missing: ${name}` : name}{c.speed !== 1 && <i>{c.speed.toFixed(2).replace(/\.?0+$/, '')}x</i>}{c.effects.length > 0 && c.type !== 'adjustment' && <i>fx</i>}</span>}
-      {Object.values(c.keyframes).flatMap(k => k.map(q => q.t)).filter((t, i, a) => a.indexOf(t) === i && t * pps <= w).map(t => <u key={t} style={{ left: t * pps }} />)}
-      {fresh && <span className="glow" key={glow} />}
-      {w > 14 && <><b className="grip l" onPointerDown={e => grab(e, c.id, 'start')} /><b className="grip r" onPointerDown={e => grab(e, c.id, 'end')} /></>}
-      {joined && <button type="button" className={`cut ${c.transition ? 'has' : ''}`} style={c.transition ? { maxWidth: Math.max(18, w - 16) } : undefined} title={c.transition ? `Transition: ${c.transition.type}` : 'Add a transition'} aria-label={c.transition ? `Transition ${c.transition.type}` : 'Add a transition here'} onPointerDown={e => e.stopPropagation()} onClick={() => { ed.select([c.id], !!c.transition); ed.set({ lib: 'transitions' }); }}>{c.transition && <><Icon name="transitions" size={11} />{w > 70 && (findShader(ed.project, 'transition', c.transition.type)?.name ?? c.transition.type)}</>}</button>}
-    </div>
-  );
-});
-export { MIME };

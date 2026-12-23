@@ -3,6 +3,7 @@ import { allocate, pauses, review } from '../core/review.ts';
 import { applyOps, type Op } from '../core/ops.ts';
 import type { Project } from '../core/types.ts';
 import { ed, timecode, useEd } from './editor.ts';
+import { Picker } from './pop.tsx';
 
 function jump(frame: number) {
   if (ed.playing) ed.pause();
@@ -63,7 +64,7 @@ function Runtime({ p, frames, rms }: { p: Project; frames: number; rms: Float32A
   return <>
     <label>Quiet below {db} dB<input type="range" min="-60" max="-20" value={db} onChange={ev => { threshold(+ev.target.value); protect(new Set()); }} /></label>
     {!spans.length ? <p className="note">No eligible pauses. Check for continuous music, muted sound or captions covering the pauses.</p> : <>
-      <label>Target seconds<input type="number" step="any" min="0" value={input} placeholder="Shortest" onChange={ev => target(ev.target.value)} /></label>
+      <label>Target seconds<input type="text" inputMode="decimal" value={input} placeholder="Shortest" onChange={ev => target(ev.target.value)} /></label>
       <div className="runtime"><strong>{timecode(frames, fps)} → {timecode(after, fps)}</strong>
         <div className="cutmap">{cuts.map(s => <i key={s.start} style={{ left: s.start / frames * 100 + '%', width: (s.end - s.start) / frames * 100 + '%' }} />)}</div>
         {!valid ? 'Enter a shorter positive runtime.' : desired && after > desired ? 'Target out of reach. Showing shortest available.' : (saved / fps).toFixed(2) + ' s saved · ' + cuts.length + ' cuts'}
@@ -112,7 +113,7 @@ export function Review() {
     <hr />
     <h2>Timeline checks · {issues.length}</h2>
     <p className="note">Check main track gaps, cuts up to three frames, repeated caption lines and reading speed.</p>
-    <label>Characters per second<select value={speed} onChange={ev => setSpeed(+ev.target.value)}>{[12,15,17,20,25].map(n => <option key={n}>{n}</option>)}</select></label>
+    <div className="line"><span>Characters per second</span><Picker label="Characters per second" value={String(speed)} options={[12, 15, 17, 20, 25].map(n => ({ id: String(n), name: String(n) }))} onChange={v => setSpeed(+v)} /></div>
     {!p.tracks.some(t => t.id === 'captions' && t.clips.length) && <button className="link" onClick={() => e.set({ lib: 'captions' })}>Add captions for dialogue checks</button>}
     {!!fixes.length && <><p className="note">Extend into free space without moving the next line. Only captions with enough room qualify.</p>
       <button className="btn wide" onClick={() => e.do(fixes, 'Extend rushed captions')}>Extend {fixes.length} rushed {fixes.length === 1 ? 'caption' : 'captions'}</button></>}

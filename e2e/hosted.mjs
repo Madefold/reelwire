@@ -5,6 +5,7 @@ import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'nod
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { choose } from './lib.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright'), [video, live] = process.argv.slice(2), OUT = process.env.OUT ?? tmpdir(), dir = mkdtempSync(join(tmpdir(), 'reelwire-hosted-'));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 let slow = 0, held = 0; // milliseconds that fonts are held back, and how many are on their way
@@ -27,7 +28,7 @@ try {
     const a = await look(2500), b = await look(0), off = (m, n) => +(m.filter((v, i) => Math.abs(v - n[i]) > 60).length / m.length).toFixed(4), r = { screen: off(a.screen, b.screen), export: off(a.out, b.out) };
     assert.ok(r.screen < 0.005 && r.export < 0.005, `late fonts leave wrong text: ${JSON.stringify(r)}`); console.log('ok  titles use their own font even when fonts arrive late');
   }
-  const c = Date.now(); await p.getByRole('tab', { name: 'Captions', exact: true }).click(); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByRole('button', { name: /Make captions from speech/ }).click(); await p.waitForFunction(() => { const j = [...ed.jobs.values()].findLast(j => j.kind === 'transcribe'); return j && j.state !== 'running'; }, null, { timeout: 400000 });
+  const c = Date.now(); await p.getByRole('tab', { name: 'Captions', exact: true }).click(); await choose(p, 'Language', 'en'); await p.getByRole('button', { name: /Make captions from speech/ }).click(); await p.waitForFunction(() => { const j = [...ed.jobs.values()].findLast(j => j.kind === 'transcribe'); return j && j.state !== 'running'; }, null, { timeout: 400000 });
   const n = await p.evaluate(() => ed.project.tracks.find(t => t.id === 'captions')?.clips.length ?? 0); assert.ok(n > 3, `${n} captions`); console.log(`ok  makes ${n} captions (${((Date.now() - c) / 1000).toFixed(1)} s with the model download)`); await p.screenshot({ path: join(OUT, 'hosted-captions.png') });
   const name = await p.evaluate(() => ed.project.name); await p.reload(); await p.waitForFunction(() => window.ed && !ed.loading); assert.equal(await p.evaluate(() => ed.project.name), name); assert.ok(await p.evaluate(() => ed.length > 0 && !ed.missing.size && crossOriginIsolated)); console.log('ok  keeps the project after a reload');
   await p.getByRole('button', { name: 'Export' }).first().click(); await p.waitForTimeout(400); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.locator('[role=dialog] button, dialog button').filter({ hasText: /^Export/ }).last().click()]), out = join(OUT, 'hosted-export.mp4'); await d.saveAs(out); assert.ok(statSync(out).size > 100000); console.log(`ok  exports ${d.suggestedFilename()} (${(statSync(out).size / 1e6).toFixed(1)} MB)`);

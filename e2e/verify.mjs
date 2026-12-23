@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
-import { start } from './lib.mjs';
+import { choose, start } from './lib.mjs';
 
 const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
 const SHOTS = process.env.REELWIRE_SHOTS ?? '';
@@ -171,7 +171,7 @@ try {
     await p.evaluate(() => { window.ed.set({ dialog: null }); });
     await p.getByRole('button', { name: 'Export' }).click();
     await p.getByRole('radio', { name: 'Small file' }).click();
-    await p.getByLabel('Size').selectOption('480');
+    await choose(p.locator('dialog'), 'Size', '480');
     const [dl] = await Promise.all([
       p.waitForEvent('download', { timeout: 60000 }),
       p.locator('dialog .btn.primary').click(),
