@@ -2,10 +2,12 @@ import { createRoot } from 'react-dom/client';
 import { HOSTED, agent } from './agent.ts';
 import { App } from './App.tsx';
 import { FONT_FILES, ed } from './editor.ts';
+import { Guard, Unsupported, missingParts } from './Guard.tsx';
 import './style.css';
 
 for (const f of FONT_FILES) { const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight, style: f.style, display: 'swap' }); document.fonts.add(face); if (f.family === 'Instrument Sans') void face.load(); }
-createRoot(document.getElementById('root')!).render(<App />);
+const root = createRoot(document.getElementById('root')!), parts = missingParts();
+const open = () => { root.render(<Guard><App /></Guard>); void isolate(); void ed.start(); agent.start(); };
 // See public/isolate.js. The new headers apply from the next load, so reload once, before anything has been done here.
 async function isolate() {
   if (!HOSTED || crossOriginIsolated || !('serviceWorker' in navigator) || sessionStorage.getItem('reelwire.isolated')) return false;
@@ -16,4 +18,4 @@ async function isolate() {
   } catch { /* captions still work, with one thread */ }
   return false;
 }
-void isolate(); void ed.start(); agent.start();
+if (parts.length) root.render(<Unsupported parts={parts} onTry={open} />); else open();

@@ -132,3 +132,6 @@ dialog { margin: auto; padding: 0; border: 1px solid var(--edge); border-radius:
 .video-library button { display: flex; width: 100%; gap: 8px; align-items: center; padding: 8px; border-radius: 5px; text-align: left; }
 .video-library button:hover { background: var(--hover); }
 .video-library span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plain-page { max-width: 34rem; margin: 14vh auto; padding: 0 24px; line-height: 1.55; }
+.plain-page h1 { font-size: 22px; font-weight: 600; margin: 0 0 12px; } .plain-page ul { padding-left: 20px; } .plain-page .btn { margin-top: 8px; }
+.plain-page details { margin-top: 24px; color: var(--dim); } .plain-page pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }
