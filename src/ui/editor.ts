@@ -18,10 +18,10 @@ export interface Toast { id: number; text: string; bad?: boolean; action?: { lab
 export interface Question { title: string; text?: string; action: string; /** What saying no is called. */ no?: string; bad?: boolean; answer: (yes: boolean) => void }
 /** A finished export, ready to be watched or saved again. */
 export interface Made { name: string; url: string; result: ExportResult }
-export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
+export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces' | 'short'; label: string; done: number; /** What is going on now, when it has several steps. */ doing?: string; note?: string; /** What it works on, for whoever shows it. */ about?: string; /** It goes on when another project is opened. */ stays?: boolean; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
-export type LibTab = 'media' | 'script' | 'text' | 'transitions' | 'effects' | 'captions';
-export type Dialog = 'export' | 'record' | 'connect' | 'keys' | null;
+export type LibTab = 'media' | 'script' | 'shorts' | 'text' | 'transitions' | 'effects' | 'captions';
+export type Dialog = 'export' | 'record' | 'connect' | 'keys' | 'watch' | null;
 
 /** All editor state outside React. Components read slices of it with useEd. */
 export class Editor {
@@ -38,6 +38,7 @@ export class Editor {
   side: SideTab = 'agent';
   lib: LibTab = 'media';
   dialog: Dialog = null;
+  watching: Made | null = null;
   question: Question | null = null;
   boxes: Box[] = [];
   /** The main track closes its gaps by itself. */
@@ -62,7 +63,7 @@ export class Editor {
 
   constructor() {
     this.view.onevent = e => {
-      if (e.ev === 'frame') { if (e.boxes) { this.boxes = e.boxes; for (const f of this.boxed) f(); } if (this.playing) this.setFrame(e.frame); }
+      if (e.ev === 'frame') { if (e.boxes) { this.boxes = e.boxes; for (const f of this.boxed) f(); } if (this.playing) { this.setFrame(e.frame); if (this.part && e.frame >= this.part.to - 1) this.pause(); } }
       else if (e.ev === 'ended') { this.halt(); this.setFrame(Math.max(0, this.length - 1)); this.emit(); }
       else if (e.ev === 'error') this.toast(e.message, true);
       else if (e.ev === 'lost') this.stuck = setTimeout(() => this.toast('The graphics driver stopped. Reload the page to get the preview back; your work is saved.', true), 5000);
@@ -76,6 +77,7 @@ export class Editor {
   onFrame(f: (n: number) => void) { this.ticks.add(f); f(this.frame); return () => { this.ticks.delete(f); }; }
   onBoxes(f: () => void) { this.boxed.add(f); return () => { this.boxed.delete(f); }; }
   set(patch: Partial<Pick<Editor, 'side' | 'lib' | 'dialog' | 'magnet' | 'snap' | 'alike'>>) { Object.assign(this, patch); if (patch.magnet !== undefined) localStorage.setItem('reelwire.magnet', patch.magnet ? '1' : '0'); if (patch.snap !== undefined) localStorage.setItem('reelwire.snap', patch.snap ? '1' : '0'); this.emit(); }
+  watch(made: Made) { this.watching = made; this.set({ dialog: 'watch' }); }
   emit() { for (const f of this.subs) f(); }
   private setFrame(f: number) { this.frame = f; for (const t of this.ticks) t(f); }
 
@@ -155,14 +157,25 @@ export class Editor {
   /** Opens a project. False when another tab has it open. */
   async load(p: Project): Promise<boolean> {
     if (!(await this.claim(p.id))) { this.toast(`"${p.name}" is open in another tab. Close it there first.`, true); return false; }
-    this.halt(); for (const j of this.jobs.values()) if (j.kind !== 'export' && j.state === 'running') j.cancel?.();
-    for (const id of this.files.keys()) this.forget(id);
+    this.halt(); for (const j of this.jobs.values()) if (!j.stays && j.state === 'running') j.cancel?.();
+    // Shorts and the video they come from share their files, and work in the background goes on with them.
+    const stay = new Set(p.media.map(m => m.id)); this.lent = new Set([...this.files.keys()].filter(id => !stay.has(id))); this.returnLent();
     this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
-    await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
+    await Promise.all(p.media.map(async m => { const has = this.files.get(m.id); if (has && (this.strips.has(m.id) || this.levels.has(m.id))) return; const f = has ?? (await store.readMedia(m.id)); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
     void this.view.call('project', lean(p), 0); if (this.back) void this.back.call('project', lean(p)); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
   async create() { await this.save(); await this.load(emptyProject()); void store.sweepMedia([]); }
+  /** Files that do not belong to the open project. They stay as long as somebody works with them. */
+  private lent = new Set<string>();
+  private loans = new Set<string[]>();
+  private returnLent() { const busy = new Set([...this.loans].flat()); for (const id of this.lent) if (!busy.has(id)) { this.lent.delete(id); this.forget(id); } }
+  /** Does something with a project that may not be the open one. Its files are there meanwhile. */
+  async lend<T>(p: Project, work: () => Promise<T>): Promise<T> {
+    const ids = p.media.map(m => m.id); this.loans.add(ids);
+    try { for (const id of ids) if (!this.files.has(id)) { const f = await store.readMedia(id); if (f && !this.files.has(id)) { this.files.set(id, f); this.lent.add(id); void this.work.call('file', id, f); } } return await work(); }
+    finally { this.loans.delete(ids); this.returnLent(); }
+  }
   private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }
 
   // --- media ------------------------------------------------------------------------------------------------------
@@ -215,12 +228,16 @@ export class Editor {
   private ctx: AudioContext | null = null;
   private turn = 0;
   private sounding: AudioBufferSourceNode[] = [];
+  /** The part that is played now, in frames, when it is not everything. */
+  part: { from: number; to: number } | null = null;
   seek(f: number) { f = Math.max(0, Math.min(Math.round(f), Math.max(0, this.length - 1))); const was = this.playing; if (was) this.halt(); this.setFrame(f); void this.view.call('seek', f); if (was) void this.play(); }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
   pause() { this.halt(); void this.view.call('seek', this.frame); this.emit(); }
-  private halt() { this.turn++; this.playing = false; for (const s of this.sounding) { try { s.stop(); } catch { /* not started */ } } this.sounding = []; void this.view.call('stop'); }
+  /** Plays from one picture to another and stops there. */
+  playPart(from: number, to: number) { this.halt(); this.part = { from, to }; this.setFrame(from); void this.play(); }
+  private halt() { this.turn++; this.playing = false; this.part = null; for (const s of this.sounding) { try { s.stop(); } catch { /* not started */ } } this.sounding = []; void this.view.call('stop'); }
   private again: ReturnType<typeof setTimeout> | undefined;
-  private replay() { clearTimeout(this.again); this.again = setTimeout(() => { if (this.playing) { this.halt(); void this.play(); } }, 60); }
+  private replay() { clearTimeout(this.again); this.again = setTimeout(() => { if (this.playing) { const part = this.part; this.halt(); this.part = part; void this.play(); } }, 60); }
   /** `quiet` plays without sound. `started` hears when the first picture shows, on the clock of the wall. */
   async play(quiet = false, started?: (wall: number) => void) {
     if (!this.length) return; if (this.frame >= this.length - 1) this.setFrame(0);
@@ -243,7 +260,7 @@ export class Editor {
   }
   export(o: ExportOptions, deliver: (f: File, r: ExportResult) => Promise<string>): Job {
     return this.job('export', `Exporting ${o.format.toUpperCase()}`, async j => {
-      j.cancel = () => void this.work.call('cancel', j.id);
+      j.cancel = () => void this.work.call('cancel', j.id); j.stays = true;
       const r = await this.work.call('export', j.id, o); j.note = 'Saving'; this.emit(); return deliver(await store.readExport(r.file), r);
     });
   }

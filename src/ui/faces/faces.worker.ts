@@ -26,6 +26,8 @@ const paint = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d
 let finder: Promise<InferenceSession> | null = null;
 const ready = () => (finder ??= (async () => InferenceSession.create(new Uint8Array(await (await fetch(here(model))).arrayBuffer()), { executionProviders: ['wasm'] }))());
 
+/** Searches that nobody waits for any more. */
+const stopped = new Set<number>();
 async function look(id: number, file: Blob, spans: Range[], step: number): Promise<Seen[]> {
   const { video, input } = await openFile(file); if (!video) { input.dispose(); return []; }
   try {
@@ -35,6 +37,7 @@ async function look(id: number, file: Blob, spans: Range[], step: number): Promi
     const times = [...new Set(spans.flatMap(([a, b]) => { const out: number[] = []; for (let i = Math.max(0, Math.floor(a / step) - 1); i * step < Math.min(end, b + step); i++) out.push(i); return out; }))].sort((a, b) => a - b), pictures = sink.samplesAtTimestamps(times.flatMap(i => [i * step + 1e-3, i * step + BLINK]));
     const seen: Seen[] = [], changes: { at: Seen; from: number; sure: boolean }[] = []; let before: { i: number; t: number; view: Float32Array; face?: Look } | null = null, told = 0;
     for (const [n, i] of times.entries()) {
+      if (stopped.has(id)) { await pictures.return(); throw new Error('Cancelled'); }
       const a = (await pictures.next()).value ?? null, b = (await pictures.next()).value ?? null; if (!a) { b?.close(); continue; }
       const t = a.timestamp; copy(a, first); if (b) copy(b, second); a.close(); b?.close(); if (before && t <= before.t) continue;
       small.drawImage(first.canvas, 0, 0, w, h); const px = small.getImageData(0, 0, w, h).data, view = coarse(px, w, h);
@@ -62,6 +65,7 @@ async function pin(sink: VideoSampleSink, from: number, to: number, sure: boolea
   if (!steps.length) return sure ? to : null; const top = steps.reduce((a, b) => (b.d > a.d ? b : a)), rest = steps.filter(s => s !== top).map(s => s.d).sort((a, b) => a - b), usual = rest[rest.length >> 1] ?? 0; return sure || (top.d > 1.5 && top.d > 3 * usual) ? top.t : null;
 }
 
-self.onmessage = async (e: MessageEvent<{ id: number; file: Blob; spans: Range[]; step: number }>) => {
-  const { id, file, spans, step } = e.data; try { post({ id, seen: await look(id, file, spans, step) }); } catch (x) { post({ id, error: (x as Error).message ?? String(x) }); }
+self.onmessage = async (e: MessageEvent<{ id: number; file: Blob; spans: Range[]; step: number } | { stop: number }>) => {
+  if ('stop' in e.data) return void stopped.add(e.data.stop);
+  const { id, file, spans, step } = e.data; try { post({ id, seen: await look(id, file, spans, step) }); } catch (x) { post({ id, error: (x as Error).message ?? String(x) }); } finally { stopped.delete(id); }
 };

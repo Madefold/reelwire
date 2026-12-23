@@ -3,7 +3,7 @@ import { dragging } from './actions.ts';
 import { HOSTED, NAMES, agent } from './agent.ts';
 import { Ask, Copy, IconButton, Menu, Modal } from './controls.tsx';
 import { ed, useEd } from './editor.ts';
-import { Export } from './Export.tsx';
+import { Export, Watch } from './Export.tsx';
 import { busy, lastExport } from './exporting.ts';
 import { Icon } from './icons.tsx';
 import { byKeyboard, nice } from './keys.ts';
@@ -11,6 +11,8 @@ import { Library } from './Library.tsx';
 import { Record } from './record/Record.tsx';
 import { recorder } from './record/recorder.ts';
 import { script } from './script/state.ts';
+import { back } from './shorts/shorts.ts';
+import { useSource } from './shorts/Shorts.tsx';
 import { Side } from './Side.tsx';
 import { Stage } from './Stage.tsx';
 import * as store from './storage.ts';
@@ -52,7 +54,7 @@ export function App() {
       <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline />
       {over && <div className="dropping"><b>Drop to import</b><span>Drop on the timeline to place it there</span></div>}
       <div className="toasts" role="status">{e.toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><span>{t.text}</span>{t.action && <button type="button" className="act" onClick={() => { t.action!.run(); e.dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Dismiss" onClick={() => e.dismiss(t.id)}><Icon name="close" size={13} /></button></div>)}</div>
-      {e.dialog === 'export' && <Export />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
+      {e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
     </div>
   );
 }
@@ -71,14 +73,14 @@ function TopBar() {
   );
 }
 function ProjectMenu() {
-  const e = useEd(), [name, set] = useState(e.project.name), [list, setList] = useState<store.Saved[]>([]);
+  const e = useEd(), [name, set] = useState(e.project.name), [list, setList] = useState<store.Saved[]>([]), source = useSource();
   useEffect(() => set(e.project.name), [e.project.name]);
-  return <div className="project"><input aria-label="Project name" value={name} size={Math.max(8, Math.min(34, name.length))} onChange={x => set(x.target.value)} onBlur={() => { if (name.trim() && name !== e.project.name) e.do([{ op: 'setProject', name: name.trim() }], 'Rename project'); else set(e.project.name); }} onKeyDown={x => { if (x.key === 'Enter') x.currentTarget.blur(); }} />
+  return <div className="project">{source && <IconButton icon="back" label={`Back to ${source.name}`} onClick={() => void back()} />}<input aria-label="Project name" value={name} size={Math.max(8, Math.min(34, name.length))} onChange={x => set(x.target.value)} onBlur={() => { if (name.trim() && name !== e.project.name) e.do([{ op: 'setProject', name: name.trim() }], 'Rename project'); else set(e.project.name); }} onKeyDown={x => { if (x.key === 'Enter') x.currentTarget.blur(); }} />
     <Menu label={null} name="Projects">{close => <Projects close={close} list={list} load={() => void store.listProjects().then(setList)} />}</Menu></div>;
 }
 function Projects({ close, list, load }: { close: () => void; list: store.Saved[]; load: () => void }) {
   const e = useEd(); useEffect(() => { void e.save().then(load); }, []);
-  return <><button type="button" onClick={() => { close(); void e.create(); }}><Icon name="plus" />New project</button><hr />{list.map(s => <div className="saved" key={s.id}><button type="button" className={s.id === e.project.id ? 'on' : ''} onClick={() => { close(); if (s.id !== e.project.id) void e.save().then(() => e.load(s.project)); }}><span>{s.name}</span><em>{new Date(s.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</em></button>{s.id !== e.project.id && <IconButton icon="trash" label={`Delete ${s.name}`} onClick={() => { close(); void ed.ask({ title: `Delete "${s.name}"?`, text: 'This cannot be undone. Your own video files stay where they are.', action: 'Delete', bad: true }).then(yes => { if (yes) void store.removeProject(s.id).then(() => store.sweepMedia(ed.project.media.map(m => m.id))).then(() => { load(); ed.toast(`"${s.name}" was deleted.`); }); }); }} />}</div>)}{!list.length && <p className="note">Projects save by themselves in this browser.</p>}</>;
+  return <><button type="button" onClick={() => { close(); void e.create(); }}><Icon name="plus" />New project</button><hr />{list.map(s => <div className="saved" key={s.id}><button type="button" className={s.id === e.project.id ? 'on' : ''} onClick={() => { close(); if (s.id !== e.project.id) void e.save().then(() => e.load(s.project)); }}>{s.project.short && <Icon name="shorts" />}<span>{s.name}</span><em>{new Date(s.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</em></button>{s.id !== e.project.id && <IconButton icon="trash" label={`Delete ${s.name}`} onClick={() => { close(); void ed.ask({ title: `Delete "${s.name}"?`, text: 'This cannot be undone. Your own video files stay where they are.', action: 'Delete', bad: true }).then(yes => { if (yes) void store.removeProject(s.id).then(() => store.sweepMedia(ed.project.media.map(m => m.id))).then(() => { load(); ed.toast(`"${s.name}" was deleted.`); }); }); }} />}</div>)}{!list.length && <p className="note">Projects save by themselves in this browser.</p>}</>;
 }
 
 /** A hosted page has to be let in from the visitor's side, by them starting Reelwire for this address. */

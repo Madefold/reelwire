@@ -9,9 +9,10 @@ import { ed, saveAs, timecode, useEd, type LibTab } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { TextTile } from './looks.tsx';
 import { ScriptTab } from './script/Script.tsx';
+import { ShortsTab } from './shorts/Shorts.tsx';
 import { CaptionTab } from './speech/Captions.tsx';
 
-const TABS: { id: LibTab; name: string }[] = [{ id: 'media', name: 'Media' }, { id: 'script', name: 'Script' }, { id: 'captions', name: 'Captions' }, { id: 'text', name: 'Text' }, { id: 'transitions', name: 'Transitions' }, { id: 'effects', name: 'Effects' }];
+const TABS: { id: LibTab; name: string }[] = [{ id: 'media', name: 'Media' }, { id: 'script', name: 'Script' }, { id: 'captions', name: 'Captions' }, { id: 'shorts', name: 'Shorts' }, { id: 'text', name: 'Text' }, { id: 'transitions', name: 'Transitions' }, { id: 'effects', name: 'Effects' }];
 const drag = (item: Item) => ({ draggable: true, onDragStart: (e: React.DragEvent) => { dragging.item = item; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData(MIME, item.kind); }, onDragEnd: () => { dragging.item = null; } });
 
 export function Library() {
@@ -19,7 +20,7 @@ export function Library() {
   return (
     <aside className="library" aria-label="Library">
       <nav role="tablist" aria-orientation="vertical">{TABS.map(t => <button type="button" role="tab" key={t.id} aria-selected={e.lib === t.id} onClick={() => e.set({ lib: t.id })}><Icon name={t.id} size={18} /><span>{t.name}</span></button>)}</nav>
-      <div className="lib-body" role="tabpanel">{e.lib === 'media' ? <MediaTab /> : e.lib === 'script' ? <ScriptTab /> : e.lib === 'text' ? <TextTab /> : e.lib === 'transitions' ? <ShaderTab kind="transition" /> : e.lib === 'effects' ? <ShaderTab kind="effect" /> : <CaptionTab />}</div>
+      <div className="lib-body" role="tabpanel">{e.lib === 'media' ? <MediaTab /> : e.lib === 'script' ? <ScriptTab /> : e.lib === 'shorts' ? <ShortsTab /> : e.lib === 'text' ? <TextTab /> : e.lib === 'transitions' ? <ShaderTab kind="transition" /> : e.lib === 'effects' ? <ShaderTab kind="effect" /> : <CaptionTab />}</div>
     </aside>
   );
 }

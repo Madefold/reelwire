@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { spread } from '../src/core/captions.ts';
 import type { Seen } from '../src/core/framing.ts';
 import { said } from '../src/core/script.ts';
-import { footage, framed, suggest, take } from '../src/core/shorts.ts';
+import { between, chosen, footage, framed, suggest, take } from '../src/core/shorts.ts';
 import { clipEnd, projectFrames, type Media, type Project, type Word } from '../src/core/types.ts';
 import { base, run, sane } from './helpers.ts';
 
@@ -33,6 +33,10 @@ describe('finding good parts', () => {
   });
   it('knows a part again after the video before it was cut', () => { const q = run(p, { op: 'cutRanges', ranges: [[0, 6]] }), again = suggest(q), was = found.find(f => /^Why/.test(f.title))!, now = again.find(f => f.key === was.key)!; expect(now).toBeDefined(); expect(was.from - now.from).toBeCloseTo(6, 1); });
   it('offers a short video as a whole, and nothing without words', () => { const q = talk(speak(CHAT.slice(3, 8))), [all, ...more] = suggest(q); expect(more).toEqual([]); expect(all.words).toEqual([0, said(q).length]); expect(suggest(base())).toEqual([]); });
+  it('takes the part somebody chose, by its words or by its times', () => {
+    const words = said(p), a = found[1], mine = chosen(p, ...a.words); expect(mine).toEqual({ ...a, score: 1 }); const [i, j] = a.words, near = between(p, words[i].start - 0.4, words[j - 1].end + 0.2); expect(near).toEqual({ ...mine, from: words[i].start - 0.4, to: words[j - 1].end + 0.2 });
+    expect(between(p, 0, 0.3)).toEqual({ key: '0-0.3', from: 0, to: 0.3, words: [0, 0], title: p.name, score: 1 }); const all = chosen(p, 0, words.length); expect(all.from).toBeGreaterThanOrEqual(0); expect(all.to).toBeGreaterThan(words.at(-1)!.end);
+  });
   it('works in other languages', () => {
     const hi = talk(speak([['नमस्ते दोस्तों, चैनल पर आपका स्वागत है।'], ['आज का वीडियो थोड़ा लंबा है और मैं धीरे धीरे सब बताऊँगा।', 1.2], ['क्या आप जानते हैं कि ज़्यादातर लोग दस वीडियो के बाद क्यों छोड़ देते हैं?', 0.6], ['पहले दस वीडियो हमेशा खराब होते हैं।'], ['मेरे पास न रोशनी थी, न कोई योजना थी और माइक भी टूटा हुआ था।'], ['लेकिन उन दस वीडियो से मैंने दो साल की पढ़ाई से ज़्यादा सीखा।'], ['हर नया वीडियो एक चीज़ में बेहतर होना चाहिए।', 1.4], ['देखने के लिए धन्यवाद और चैनल को सब्सक्राइब करें।']]), { language: 'hi' });
     expect(text(hi, suggest(hi)[0].words)).toMatch(/^क्या आप जानते .* बेहतर होना चाहिए।$/);

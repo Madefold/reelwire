@@ -52,10 +52,23 @@ function read(words: Said[]): Line[] {
 
 const title = (lines: Line[]) => { let t = ''; for (const l of lines) { t = `${t} ${l.text}`.trim(); if (l.words.length > 2 || t.split(' ').length > 3) break; } const words = t.split(' ').filter((w, i) => i || !isFiller(w)); let out = ''; for (const w of words) { if (out && out.length + w.length > 78) { out = `${out.replace(/[,;:.]$/, '')}…`; break; } out += (out ? ' ' : '') + w; } out = out.replace(/[.,;:]$/, ''); return out[0].toUpperCase() + out.slice(1); };
 
+/** A part by its words, the first one and the one after the last, with a little air around them. */
+function part(words: Said[], a: number, b: number, title: string, score = 1): Pick {
+  const first = words[a], last = words[b - 1], before = words[a - 1]?.end ?? 0, after = words[b]?.start ?? Infinity;
+  return { key: `${first.media}:${first.i}-${last.media}:${last.i}`, from: Math.max(0, first.start - Math.min(0.15, Math.max(0, first.start - before) / 2)), to: last.end + Math.min(0.45, Math.max(0, after - last.end) * 0.6), words: [a, b], title, score };
+}
+/** A part that somebody chose by its words. */
+export const chosen = (p: Project, a: number, b: number): Pick => { const words = said(p); return part(words, a, b, title(read(words.slice(a, b)))); };
+/** A part that somebody chose by its times. */
+export function between(p: Project, from: number, to: number): Pick {
+  const words = said(p), inside = (w: Said) => w.end > from + 0.05 && w.start < to - 0.05, a = words.findIndex(inside), b = words.findLastIndex(inside) + 1;
+  return a < 0 ? { key: `${from}-${to}`, from, to, words: [0, 0], title: p.name, score: 1 } : { ...chosen(p, a, b), from, to };
+}
+
 /** The best parts, best first. They never overlap. */
 export function suggest(p: Project, most = 12): Pick[] {
   const words = said(p), lines = read(words); if (!lines.length) return [];
-  const pick = (a: number, b: number, score: number): Pick => { const first = words[lines[a].from], last = words[lines[b].to - 1], before = words[lines[a].from - 1]?.end ?? 0, after = words[lines[b].to]?.start ?? Infinity; return { key: `${first.media}:${first.i}-${last.media}:${last.i}`, from: Math.max(0, first.start - Math.min(0.15, (first.start - before) / 2)), to: last.end + Math.min(0.45, (after - last.end) * 0.6), words: [lines[a].from, lines[b].to], title: title(lines.slice(a, b + 1)), score }; };
+  const pick = (a: number, b: number, score: number) => part(words, lines[a].from, lines[b].to, title(lines.slice(a, b + 1)), score);
   if (lines.at(-1)!.end - lines[0].start < LONG.least * 2) return [pick(0, lines.length - 1, 1)];
   const turn = turns(lines), all: (Pick & { a: number; b: number })[] = [];
   for (let a = 0; a < lines.length; a++) for (let b = a; b < lines.length; b++) {

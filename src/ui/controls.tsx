@@ -41,7 +41,7 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
 
 /** How far a job is, and a way to stop it. */
 export function Progress({ job, doing }: { job: Job; doing: string }) {
-  return <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? (job.done >= 1 ? 'Almost done' : `${doing}, ${Math.round(job.done * 100)}%`)}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div>;
+  return <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? (job.done >= 1 ? 'Almost done' : `${job.doing ?? doing}, ${Math.round(job.done * 100)}%`)}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div>;
 }
 
 /** While it is locked, only what is in it can close it, and `locked` hears about the Escape key. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { joinWords } from '../../core/captions.ts';
-import { unheard, voices } from '../../core/hearing.ts';
 import { cleanUp, paragraphs } from '../../core/script.ts';
+import { chosen } from '../../core/shorts.ts';
 import { pickFiles } from '../actions.ts';
 import { IconButton, Toggle } from '../controls.tsx';
 import { ed, saveAs, useEd } from '../editor.ts';
@@ -10,18 +10,16 @@ import { nice } from '../keys.ts';
 import { MenuButton } from '../pop.tsx';
 import { make } from '../speech/Captions.tsx';
 import { languageName } from '../speech/languages.ts';
-import { Hearing, ListenOptions, hearing, wanted } from '../speech/Listen.tsx';
-import { listen } from '../speech/speech.ts';
+import { edit } from '../shorts/shorts.ts';
+import { Hearing, ListenOptions, Unheard, hear, hearing } from '../speech/Listen.tsx';
 import { FINDS, script } from './state.ts';
 import { Text } from './Text.tsx';
 
-const hear = (o: { media?: string[]; again?: boolean } = {}) => { listen({ ...wanted(), ...o }).promise.catch((e: Error) => { if (e.message !== 'Cancelled') ed.toast(e.message, true); }); };
 const seconds = (s: number) => `${s.toFixed(1)} s`, focusText = () => { const go = () => document.querySelector<HTMLElement>('.words')?.focus({ preventScroll: true }); go(); requestAnimationFrame(go); };
 
 /** The video as text. What happens to the words happens to the video. */
 export function ScriptTab() {
-  const e = useEd(), p = e.project, words = script.words, job = hearing(), [again, setAgain] = useState(false), { gone, kept } = script.finds;
-  const fresh = useMemo(() => voices(p, e.levels).filter(id => unheard(p, p.media.find(m => m.id === id)!).length), [p, e.levels.size]);
+  const e = useEd(), words = script.words, job = hearing(), [again, setAgain] = useState(false), { gone, kept } = script.finds;
   useEffect(() => {
     const find = (ev: KeyboardEvent) => { if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || ev.key.toLowerCase() !== 'f' || document.querySelector('dialog[open], .pop') || !script.words.length) return; ev.preventDefault(); script.tidy = null; script.query ??= ''; ed.emit(); document.querySelector<HTMLInputElement>('.find-bar input')?.select(); };
     addEventListener('keydown', find); return () => { removeEventListener('keydown', find); script.moving = script.fixing = script.query = script.tidy = null; };
@@ -32,7 +30,7 @@ export function ScriptTab() {
     <div className="script">
       {script.tidy ? <CleanUp /> : script.query !== null ? <Find /> : <div className="script-head"><button type="button" className="btn" disabled={!!job} onClick={() => { setAgain(false); script.start(); }}><Icon name="wand" />Clean up</button><span className="grow" /><IconButton icon="search" label="Find in the script" keys="Ctrl+F" onClick={() => { script.query = ''; ed.emit(); }} /><More again={() => setAgain(true)} busy={!!job} /></div>}
       {job ? <div className="script-note"><Hearing job={job} /></div> : again ? <div className="script-note"><ListenOptions /><p className="note">This replaces the text, also what you corrected.</p><div className="answers"><button type="button" className="btn small" onClick={() => setAgain(false)}>Cancel</button><button type="button" className="btn small primary" onClick={() => { setAgain(false); hear({ again: true }); }}>Listen again</button></div></div>
-        : fresh.length > 0 && !script.tidy && <div className="script-note"><button type="button" className="btn wide" onClick={() => hear({ media: fresh })}><Icon name="ear" />{fresh.length === 1 ? `Add the words of ${p.media.find(m => m.id === fresh[0])!.name}` : `Add the words of ${fresh.length} files`}</button></div>}
+        : !script.tidy && <Unheard className="script-note" />}
       <div className="script-scroll"><Text gone={gone} kept={kept} /></div>
       <Foot />
     </div>
@@ -41,14 +39,10 @@ export function ScriptTab() {
 
 /** What can be done with the selected words. */
 function Foot() {
-  const e = useEd(), n = script.count, one = script.runs.length === 1, stop = useRef<(() => void) | null>(null); useEffect(() => () => stop.current?.(), []);
-  const play = () => {
-    stop.current?.(); const w = script.words, fps = ed.project.fps, [a, b] = script.runs[0], end = Math.round(w[b].end * fps); let on = false; script.go(a); if (!ed.playing) void ed.play();
-    const off = ed.onFrame(f => { if (!ed.playing) { if (on) stop.current?.(); return; } on = true; if (f >= end) { stop.current?.(); ed.pause(); } }); stop.current = () => { off(); stop.current = null; };
-  };
+  const e = useEd(), n = script.count, one = script.runs.length === 1, w = script.words, [a, b] = script.runs[0] ?? [], at = (s: number) => Math.round(s * e.project.fps), on = e.playing && one && e.part?.from === at(w[a].start);
   if (script.moving) return <div className="script-foot"><span className="grow">Click where the words go</span><button type="button" className="btn small" onClick={() => { script.letGo(); focusText(); }}>Cancel</button></div>;
   if (!n || script.tidy) return localStorage.getItem('reelwire.script') || script.tidy ? <p className="sr" role="status" /> : <div className="script-foot"><span className="note">Select words and press {nice('Delete')} to cut them out of the video.</span></div>;
-  return <div className="script-foot"><span className="grow">{n} {n === 1 ? 'word' : 'words'}, {seconds(script.seconds)}</span><span className="sr" role="status">{script.text.slice(0, 80)}</span><IconButton icon={e.playing && stop.current ? 'pause' : 'play'} label="Play these words" disabled={!one} onClick={() => { if (ed.playing && stop.current) ed.pause(); else play(); }} /><IconButton icon="pencil" label="Correct" keys="Enter" disabled={!one} onClick={() => script.fix()} /><button type="button" className="btn small" title={nice('Cut them out of the video  (Del)')} onClick={() => { script.remove(); focusText(); }}><Icon name="trash" />Delete</button></div>;
+  return <div className="script-foot"><span className="grow">{n} {n === 1 ? 'word' : 'words'}, {seconds(script.seconds)}</span><span className="sr" role="status">{script.text.slice(0, 80)}</span><IconButton icon={on ? 'pause' : 'play'} label="Play these words" disabled={!one} onClick={() => { if (on) e.pause(); else e.playPart(at(w[a].start), at(w[b].end)); }} /><IconButton icon="pencil" label="Correct" keys="Enter" disabled={!one} onClick={() => script.fix()} />{!e.project.short && <IconButton icon="shorts" label="Make a short of these words" disabled={!one || script.seconds < 2} onClick={() => edit(chosen(e.project, a, b + 1))} />}<button type="button" className="btn small" title={nice('Cut them out of the video  (Del)')} onClick={() => { script.remove(); focusText(); }}><Icon name="trash" />Delete</button></div>;
 }
 
 function CleanUp() {

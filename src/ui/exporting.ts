@@ -10,5 +10,7 @@ export function startExport(o: ExportOptions, name: string): Job {
   j.promise.then(() => { if (ed.dialog !== 'export') ed.toast(`${name} is in your downloads.`, false, { label: 'Watch', run: () => ed.set({ dialog: 'export' }) }); }, (e: Error) => { if (/cancelled/i.test(e.message)) j.seen = true; else if (ed.dialog !== 'export') ed.toast(`The export did not finish. ${e.message}`, true); ed.emit(); });
   return j;
 }
+/** A project's name as the name of a file. */
+export const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || 'video';
 /** Work that a closed tab would throw away. */
 export const busy = () => [...ed.jobs.values()].some(j => j.state === 'running');

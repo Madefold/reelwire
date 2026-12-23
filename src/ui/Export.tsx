@@ -3,7 +3,7 @@ import { clipEnd, findClip } from '../core/types.ts';
 import { guessBytes, soundOnly, type Format, type Quality } from '../engine/sizes.ts';
 import { Modal, Segments, Select, Toggle } from './controls.tsx';
 import { ed, saveAs, useEd, type Job } from './editor.ts';
-import { lastExport, startExport } from './exporting.ts';
+import { fileName, lastExport, startExport } from './exporting.ts';
 import { pickFiles } from './actions.ts';
 
 type Kind = Format | 'png';
@@ -26,6 +26,9 @@ function Running({ j }: { j: Job }) {
   return <div className="exporting"><div className="progress big" role="status"><i style={{ width: `${j.done * 100}%` }} /><span>{j.note ?? `${Math.round(j.done * 100)}%`}{left > 1 && `, about ${span(left)} left`}</span></div><p className="note">You can close this and keep editing. Keep this tab open.</p><button type="button" className="btn" onClick={() => { j.seen = true; j.cancel?.(); ed.emit(); }}>Cancel export</button></div>;
 }
 
+/** Plays a video that was just saved. */
+export function Watch() { const e = useEd(), made = e.watching; return made && <Modal title={made.name} onClose={() => e.set({ dialog: null })}><div className="exported"><video src={made.url} controls autoPlay /></div></Modal>; }
+
 function Done({ j }: { j: Job }) {
   const { name, url, result: r } = j.made!, again = () => { j.seen = true; ed.emit(); };
   return <div className="exported">{r.width ? r.video === 'gif' ? <img src={url} alt={name} /> : <video src={url} controls /> : <audio src={url} controls />}
@@ -38,7 +41,7 @@ function Form({ failed }: { failed?: string }) {
   const [kind, setKind] = useState<Kind>('mp4'), [height, setHeight] = useState(String(short)), [quality, setQuality] = useState<Quality>('good'), [audio, setAudio] = useState(true), [part, setPart] = useState<'all' | 'part'>('all');
   const chosen = e.selection.flatMap(id => findClip(p, id)?.clip ?? []), from = Math.min(...chosen.map(c => c.start)) / p.fps, to = Math.max(...chosen.map(clipEnd)) / p.fps, some = part === 'part' && chosen.length > 0, seconds = some ? to - from : e.time(e.length);
   const gif = kind === 'gif', heights = gif ? [480, 360, 240] : [...new Set([short, 2160, 1440, 1080, 720, 480])].filter(h => h <= biggest).sort((a, b) => b - a), h = heights.includes(+height) ? +height : gif ? 480 : short;
-  const own = p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'video', name = `${own}${p.media.some(m => m.name.replace(/\.[^.]+$/, '') === own) ? ' edited' : ''}.${kind}`, even = (n: number) => Math.round((n * h) / short / 2) * 2, lost = p.media.filter(m => e.missing.has(m.id) && p.tracks.some(t => t.clips.some(c => c.mediaId === m.id))).length, picture = !soundOnly(kind as Format) && kind !== 'png';
+  const own = fileName(p.name), name = `${own}${p.media.some(m => m.name.replace(/\.[^.]+$/, '') === own) ? ' edited' : ''}.${kind}`, even = (n: number) => Math.round((n * h) / short / 2) * 2, lost = p.media.filter(m => e.missing.has(m.id) && p.tracks.some(t => t.clips.some(c => c.mediaId === m.id))).length, picture = !soundOnly(kind as Format) && kind !== 'png';
   const start = () => { if (kind !== 'png') { startExport({ format: kind, height: soundOnly(kind) ? undefined : h, quality, audio, ...(some ? { from, to } : {}) }, name); return; } const j = ed.dialog; void ed.work.call('still', ed.frame).then(b => { saveAs(b, name); ed.toast(`${name} is in your downloads.`); if (ed.dialog === j) ed.set({ dialog: null }); }, (x: Error) => ed.toast(x.message, true)); };
   return <>
     <Select label="Format" value={kind} options={KINDS} onChange={setKind} />
