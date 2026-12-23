@@ -32,9 +32,9 @@ try {
   const call = (name, args = {}) => client.callTool({ name, arguments: args });
   const textOf = r => r.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
 
-  await check('lists all 14 MCP tools', async () => {
+  await check('lists all 15 MCP tools', async () => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 14, `expected 14 tools, got ${tools.map(t => t.name).join(', ')}`);
+    assert.equal(tools.length, 15, `expected 15 tools, got ${tools.map(t => t.name).join(', ')}`);
   });
 
   await check('open_editor confirms connected tab', async () => {
@@ -156,6 +156,33 @@ try {
     const dup = await call('export_video', { path: out, height: 360, quality: 'draft', from: 0, to: 2 });
     assert.equal(dup.isError, true);
     assert.match(textOf(dup), /already exists/i);
+  });
+
+  await check('script reads what is said and edits by the words', async () => {
+    const none = await call('script');
+    assert.equal(none.isError, true);
+    assert.match(textOf(none), /Call transcribe first/);
+
+    const id = await x.p.evaluate(() => { const m = ed.project.media.find(m => m.name === 'tone441.mp3'), words = 'Hello there. This is um the first line. And this is the last one.'.split(' ').map((text, i) => ({ text, start: i * 0.42, end: i * 0.42 + 0.36 })); ed.learn(m.id, { words, heard: [[0, 6]], language: 'en' }); return m.id; });
+    await call('edit', { label: 'Add the voice', ops: [{ op: 'addClip', media: id, at: 0, id: 'voice' }] });
+    assert.match(textOf(await call('get_project')), /words known \(en\)/);
+    assert.match(textOf(await call('script')), /14 words in 3 lines[^]*\n1 0\.00-0\.78 Hello there\.\n2 0\.84-3\.30 This is um the first line\.\n3 [^]*1 filler word/);
+
+    const wrong = await call('script', { action: 'cut', parts: [{ line: 2, words: 'second line' }] });
+    assert.equal(wrong.isError, true);
+    assert.match(textOf(wrong), /which says: This is um the first line\./);
+
+    const cut = await call('script', { action: 'cut', parts: [{ line: 1 }, { line: 2, words: 'um' }] });
+    assert.ok(!cut.isError, textOf(cut));
+    assert.match(textOf(cut), /Cut 3 words[^]*\n1 [\d.-]+ This is the first line\.\n2 [\d.-]+ And this is the last one\.$/);
+    assert.match(textOf(await call('script', { action: 'correct', parts: [{ line: 2, words: 'last' }], text: 'final' })), /And this is the final one\./);
+    assert.match(textOf(await call('history', { action: 'undo', steps: 2 })), /Undid: Correct "last"[^]*Cut 3 words/);
+  });
+
+  await check('export_video saves the sound alone and says so in plain numbers', async () => {
+    const out = join(tmp, 'mcp-demo.mp3'), r = await call('export_video', { path: out, from: 0, to: 2 });
+    assert.ok(!r.isError, textOf(r));
+    assert.match(textOf(r), /mcp-demo\.mp3: 2\.0s, 0\.\d MB/);
   });
 
   await check('zero browser console/page errors during MCP session', async () => {

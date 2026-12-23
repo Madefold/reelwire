@@ -205,3 +205,15 @@ export function paragraphs(words: Said[]): [number, number][] {
   words.forEach((w, i) => { const next = words[i + 1], n = i + 1 - from, rest = next ? next.start - w.end : 0; if (!next || next.media !== w.media || rest > 3 || n >= 120 || (END.test(w.text) && (n >= 45 || (rest > 1.2 && n >= 12)))) { out.push([from, i + 1]); from = i + 1; } });
   return out;
 }
+/** Sentences, the unit people think in when they talk about a script. Very long ones end at a comma. */
+export function sentences(words: Said[]): [number, number][] {
+  const out: [number, number][] = []; let from = 0;
+  words.forEach((w, i) => { const next = words[i + 1], n = i + 1 - from; if (!next || next.media !== w.media || END.test(w.text) || next.start - w.end > 1.2 || n >= 40 || (n >= 24 && STOP.test(w.text))) { out.push([from, i + 1]); from = i + 1; } });
+  return out;
+}
+/** Where exactly these words are, from the word `from` to the one before `to`. Signs, capitals and accents do not matter. */
+export function quote(words: Said[], from: number, to: number, text: string): [number, number][] {
+  const want = bare(text), all = words.slice(from, to).map(w => bare(w.text)), out: [number, number][] = []; if (!want) return out;
+  for (let i = 0; i < all.length; i++) { let got = '', j = i; if (!all[i]) continue; while (j < all.length && got.length < want.length) got += all[j++]; if (got === want) { out.push([from + i, from + j - 1]); i = j - 1; } }
+  return out;
+}

@@ -22,7 +22,7 @@ function clipLine(p: Project, c: Clip): string {
 export function describeProject(p: Project, o: { from?: number; to?: number; max?: number } = {}): string {
   const max = o.max ?? 60, a = (o.from ?? 0) * p.fps, b = (o.to ?? Infinity) * p.fps;
   const out = [`Project "${p.name}" ${p.width}x${p.height} ${p.fps}fps, ${s(projectFrames(p) / p.fps)}s long, background ${p.background}`, '', 'MEDIA'];
-  out.push(...(p.media.length ? p.media.map(m => `  [${m.id}] ${m.kind} "${m.name}"${m.kind === 'image' ? '' : ` ${s(m.duration)}s`}${m.width ? ` ${m.width}x${m.height}` : ''}${m.fps ? ` ${s(m.fps)}fps` : ''}${m.kind === 'video' ? (m.hasAudio ? ' with sound' : ' silent') : ''}`) : ['  none']));
+  out.push(...(p.media.length ? p.media.map(m => `  [${m.id}] ${m.kind} "${m.name}"${m.kind === 'image' ? '' : ` ${s(m.duration)}s`}${m.width ? ` ${m.width}x${m.height}` : ''}${m.fps ? ` ${s(m.fps)}fps` : ''}${m.kind === 'video' ? (m.hasAudio ? ' with sound' : ' silent') : ''}${m.words?.length ? `, words known${m.language ? ` (${m.language})` : ''}` : ''}`) : ['  none']));
   out.push('', 'TRACKS (last visual track is on top)');
   for (const t of p.tracks) {
     const hits = t.clips.filter(c => c.start < b && clipEnd(c) > a);

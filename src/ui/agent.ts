@@ -1,9 +1,12 @@
+import { joinWords } from '../core/captions.ts';
 import { describeCatalog, describeProject } from '../core/describe.ts';
+import { byWords, type Wish } from '../core/lines.ts';
 import type { Op } from '../core/ops.ts';
 import { newId, findClip, type ShaderDef } from '../core/types.ts';
 import type { Content, FromEditor, Provider, ProviderInfo, RunEvent, ToEditor, ToolResult } from '../shared/tools.ts';
 import { ed, type Job } from './editor.ts';
 import { SUBTITLES, addSubtitles } from './importing.ts';
+import { script } from './script/state.ts';
 import { transcribe } from './speech/speech.ts';
 import { dropMedia, storeMedia } from './storage.ts';
 
@@ -66,7 +69,7 @@ class AgentLink {
   }
   /** What "this clip" and "here" mean right now. */
   private context() {
-    const sel = ed.selection.filter(id => findClip(ed.project, id)); return `[Editor: playhead at ${(ed.frame / ed.project.fps).toFixed(2)}s${sel.length ? `, selected ${sel.join(', ')}` : ''}]\n`;
+    const sel = ed.selection.filter(id => findClip(ed.project, id)), words = chosen(); return `[Editor: playhead at ${(ed.frame / ed.project.fps).toFixed(2)}s${sel.length ? `, selected ${sel.join(', ')}` : ''}${words ? `, ${words}` : ''}]\n`;
   }
   stop() { if (this.run) { this.send({ t: 'stop', run: this.run }); this.finish('stopped'); } }
   private patch(f: (m: Message) => Message) { this.messages = this.messages.map((m, i) => (i === this.messages.length - 1 ? f(m) : m)); }
@@ -89,6 +92,8 @@ export const agent = new AgentLink();
 const say = (text: string): ToolResult => ({ content: [{ type: 'text', text }] });
 const base64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 const sec = (f: number) => Math.round((f / ed.project.fps) * 1000) / 1000;
+/** The words that are selected in the script. */
+const chosen = () => { const w = script.words; return ed.lib === 'script' && script.runs.length ? `selected in the script: ${script.runs.slice(0, 5).map(([a, b]) => { const t = joinWords(w.slice(a, b + 1)); return `"${t.length > 300 ? `${t.slice(0, 299)}…` : t}" ${w[a].start.toFixed(2)}-${w[b].end.toFixed(2)}s`; }).join(', ')}` : ''; };
 
 /** Codex gives a tool call 60 s, so long work answers early with its progress. */
 async function settle(j: Job): Promise<ToolResult> {
@@ -99,7 +104,7 @@ async function settle(j: Job): Promise<ToolResult> {
 
 export async function runTool(by: string, tool: string, a: Record<string, any>): Promise<ToolResult> {
   switch (tool) {
-    case 'get_project': { const j = [...ed.jobs.values()].filter(x => x.state === 'running'); return say(describeProject(ed.project, a) + `\n\nPlayhead ${sec(ed.frame)}s. Selected: ${ed.selection.join(', ') || 'nothing'}.${j.length ? ` Running: ${j.map(x => `job ${x.id} ${x.label}`).join(', ')}.` : ''}`); }
+    case 'get_project': { const j = [...ed.jobs.values()].filter(x => x.state === 'running'); return say(describeProject(ed.project, a) + `\n\nPlayhead ${sec(ed.frame)}s. Selected: ${ed.selection.join(', ') || 'nothing'}${chosen() ? `; ${chosen()}` : ''}.${j.length ? ` Running: ${j.map(x => `job ${x.id} ${x.label}`).join(', ')}.` : ''}`); }
     case 'import_media': {
       const out: string[] = [];
       for (const f of a.files as { url: string; name: string }[]) {
@@ -139,6 +144,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
       return say(`Loud parts reach ${loud.toFixed(1)} dB. Silence means below ${th.toFixed(1)} dB for at least ${min}s.\n${quiet.length} silent stretches, ${total.toFixed(1)}s in all:\n${quiet.slice(0, 200).map(([p, q]) => `[${p.toFixed(2)}, ${q.toFixed(2)}]`).join(' ')}\n\nPeak loudness over time (dB): ${curve.join(', ')}`);
     }
     case 'transcribe': return settle(transcribe({ ...a, by }));
+    case 'script': { await ed.measured(); const plan = byWords(ed.project, ed.levels, a as Wish); if (plan.ops.length) ed.run(plan.ops, String(a.label ?? plan.label).slice(0, 80), by); return say(plan.answer(ed.project)); }
     case 'catalog': return say(describeCatalog(ed.project));
     case 'create_effect': {
       const d: ShaderDef = { kind: a.kind, id: a.id, name: a.name, description: a.description ?? '', glsl: a.glsl, author: by, params: (a.params ?? []).map((p: any) => ({ ...p, ...(p.type === 'number' ? { min: p.min ?? 0, max: p.max ?? 1, step: 0.01 } : {}) })) };
@@ -154,7 +160,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
     }
     case 'export_video': return settle(ed.export({ format: a.format, height: a.height, quality: a.quality, from: a.from, to: a.to }, async (f, r) => {
       const res = await fetch(a.upload, { method: 'PUT', body: f }); if (!res.ok) throw new Error(`Could not save the file: ${await res.text()}`);
-      ed.toast(`Saved ${a.path}`); return `Saved ${a.path}: ${r.width}x${r.height}, ${r.seconds.toFixed(1)}s, ${(r.bytes / 1e6).toFixed(1)} MB, rendered in ${r.took.toFixed(1)}s.`;
+      ed.toast(`Saved ${a.path}`); return `Saved ${a.path}: ${r.width ? `${r.width}x${r.height}, ` : ''}${r.seconds.toFixed(1)}s, ${(r.bytes / 1e6).toFixed(1)} MB, rendered in ${r.took.toFixed(1)}s.`;
     }));
     case 'wait': { const j = ed.jobs.get(a.job); if (!j) throw new Error(`No job ${a.job}`); return settle(j); }
     default: throw new Error(`Unknown tool "${tool}"`);
