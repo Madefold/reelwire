@@ -169,6 +169,11 @@ const api = {
     return out;
   }),
   still: (frame: number) => inTurn(async () => { const p = need(), r = quiet(); r.comp.resize(p.width, p.height); await r.render(p, frame); const c = new OffscreenCanvas(p.width, p.height); c.getContext('2d')!.drawImage(r.comp.canvas, 0, 0); return c.convertToBlob({ type: 'image/png' }); }),
+  /** One moment of a video file at its full size. */
+  picture: (id: string, t: number) => inTurn(async () => {
+    const o = await pool.open(id), s = o.video && (await new VideoSampleSink(o.video).getSample(t + 1e-4)); if (!s) throw new Error('There is no picture at this moment');
+    try { const c = new OffscreenCanvas(s.displayWidth, s.displayHeight); s.draw(c.getContext('2d')!, 0, 0, c.width, c.height); return await c.convertToBlob({ type: 'image/png' }); } finally { s.close(); }
+  }),
   /** RMS loudness of the finished mix, one value every 20 ms. */
   loudness: (from: number, to: number) => inTurn(async () => {
     const p = need(), m = new Mixer(pool), out = new Float32Array(Math.max(0, Math.ceil((to - from) * 50))); let i = 0;

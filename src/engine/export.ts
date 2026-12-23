@@ -1,23 +1,25 @@
-import { AudioSample, AudioSampleSource, CanvasSource, Mp4OutputFormat, Output, StreamTarget, WebMOutputFormat, canEncodeAudio, canEncodeVideo, type AudioCodec, type VideoCodec } from 'mediabunny';
+import { AudioSample, AudioSampleSource, CanvasSource, Mp3OutputFormat, Mp4OutputFormat, Output, StreamTarget, WavOutputFormat, WebMOutputFormat, canEncodeAudio, canEncodeVideo, type AudioCodec, type OutputFormat, type VideoCodec } from 'mediabunny';
 import { projectFrames, type Project } from '../core/types.ts';
 import { dither } from './dither.ts';
 import { MediaPool } from './media.ts';
 import { Mixer, RATE } from './mixer.ts';
 import { Renderer } from './renderer.ts';
+import { GIF, SOUND_BITS, guessBytes, outputSize, soundOnly, videoBits, type Format, type Quality } from './sizes.ts';
 
-export interface ExportOptions { format: 'mp4' | 'webm'; height?: number; fps?: number; quality?: 'draft' | 'good' | 'best'; from?: number; to?: number; audio?: boolean }
-export interface ExportResult { file: string; bytes: number; seconds: number; took: number; width: number; height: number; video: string; audio: string | null }
-const BITS = { draft: 0.05, good: 0.1, best: 0.2 };
+export interface ExportOptions { format: Format; height?: number; fps?: number; quality?: Quality; from?: number; to?: number; audio?: boolean }
+/** Width and height are 0 when only the sound was exported. */
+export interface ExportResult { file: string; bytes: number; seconds: number; took: number; width: number; height: number; video: string | null; audio: string | null }
 
-let aac = false;
+let aac = false, mp3 = false;
 /** Workers the AAC encoder has running. One that loops for ever cannot be asked to stop, so it has to be ended from here. */
 const encoders = new Set<Worker>();
 function watchWorkers() {
   const Plain = self.Worker;
   self.Worker = class extends Plain { constructor(url: string | URL, o?: WorkerOptions) { super(url, o); encoders.add(this); } override terminate() { encoders.delete(this); super.terminate(); } };
 }
-async function pickAudio(format: string): Promise<AudioCodec> {
-  if (format === 'webm') return 'opus';
+async function pickAudio(format: Format): Promise<AudioCodec> {
+  if (format === 'webm') return 'opus'; if (format === 'wav') return 'pcm-s16';
+  if (format === 'mp3') { if (!mp3) (await import('@mediabunny/mp3-encoder')).registerMp3Encoder(); mp3 = true; return 'mp3'; }
   // Chrome on Linux has no AAC encoder. A silent switch to Opus would make MP4s that many players cannot play.
   if (!aac && !(await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: RATE, bitrate: 192000 }))) { const m = await import('@mediabunny/aac-encoder'); watchWorkers(); m.registerAacEncoder(); }
   aac = true; return 'aac';
@@ -42,48 +44,73 @@ export async function exportVideo(p: Project, pool: MediaPool, o: ExportOptions,
   }
 }
 
-/** Writes straight to disk, one second at a time, so length does not matter for memory. */
+/** A file in private storage that is written piece by piece, so length does not matter for memory. */
+async function draft(ext: string, need: number) {
+  if ((await room()) < need * 1.1) throw noRoom(need);
+  const name = `export-${Date.now().toString(36)}.${ext}`, dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('exports', { create: true }), file = await (await dir.getFileHandle(name, { create: true })).createSyncAccessHandle(); let bytes = 0;
+  const write = (data: Uint8Array, at = bytes) => { file.write(data as Uint8Array<ArrayBuffer>, { at }); bytes = Math.max(bytes, at + data.byteLength); };
+  return {
+    name, write, size: () => bytes, target: () => new StreamTarget(new WritableStream({ write(c) { write(c.data, c.position); } }), { chunked: true, chunkSize: 4 * 2 ** 20 }), done() { file.flush(); file.close(); },
+    /** Deletes the half-made file and says why it failed, in words that help. */
+    async drop(e: unknown) { try { file.close(); } catch { /* already closed */ } const left = await room(); await dir.removeEntry(name).catch(() => {}); return e instanceof DOMException && (e.name === 'QuotaExceededError' || left < need - bytes) ? noRoom(need) : e; },
+  };
+}
+export const heard = (p: Project) => p.tracks.some(t => !t.muted && t.clips.some(c => c.type === 'audio' || (c.type === 'video' && p.media.find(m => m.id === c.mediaId)?.hasAudio)));
+
+/** Writes straight to disk, one second at a time. */
 async function attempt(p: Project, pool: MediaPool, o: ExportOptions, progress: (done: number) => void, signal: { cancelled: boolean }, level: number): Promise<ExportResult> {
-  const t0 = performance.now(), fps = o.fps ?? p.fps, q: Project = p;
-  const total = projectFrames(p) / p.fps, from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), seconds = to - from;
+  const t0 = performance.now(), total = projectFrames(p) / p.fps, from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), seconds = to - from, took = () => (performance.now() - t0) / 1000;
   if (seconds <= 0) throw new Error('There is nothing on the timeline to export');
-  const k = o.height ? o.height / Math.min(p.width, p.height) : 1, even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2), width = even(p.width), height = even(p.height);
-  const canvas = new OffscreenCanvas(width, height), renderer = new Renderer(canvas, pool), mixer = new Mixer(pool);
-  const bitrate = Math.round(width * height * fps * BITS[o.quality ?? 'good'] * (fps > 40 ? 0.75 : 1)), codecs: VideoCodec[] = o.format === 'webm' ? ['vp9', 'vp8'] : ['avc'];
+  if (o.format === 'gif') return moving(p, pool, o, from, seconds, progress, signal, took);
+  const only = soundOnly(o.format), fps = o.fps ?? p.fps, sound = only || (o.audio !== false && heard(p)); if (only && !heard(p)) throw new Error('There is no sound on the timeline to export');
+  const { width, height } = only ? { width: 0, height: 0 } : outputSize(p, o.height), bitrate = videoBits(width, height, fps, o.quality), codecs: VideoCodec[] = only ? [] : o.format === 'webm' ? ['vp9', 'vp8'] : ['avc'];
   let codec: VideoCodec | null = null; for (const c of codecs) if (await canEncodeVideo(c, { width, height, bitrate })) { codec = c; break; }
-  if (!codec) throw new Error(`This browser cannot encode ${o.format.toUpperCase()} at ${width}x${height}. Try ${o.format === 'mp4' ? 'WebM' : 'MP4'} or a smaller size.`);
-  const frames = Math.max(1, Math.round(seconds * fps)), samples = Math.round((frames / fps) * RATE);
-  const sound = o.audio !== false && p.tracks.some(t => !t.muted && t.clips.some(c => c.type === 'audio' || (c.type === 'video' && p.media.find(m => m.id === c.mediaId)?.hasAudio)));
-  const need = ((bitrate + (sound ? 192000 : 0)) * seconds) / 8; if ((await room()) < need * 1.1) throw noRoom(need);
-  const name = `export-${Date.now().toString(36)}.${o.format}`, dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('exports', { create: true });
-  const handle = await dir.getFileHandle(name, { create: true }), file = await handle.createSyncAccessHandle(); let bytes = 0;
-  const out = new Output({
-    format: o.format === 'webm' ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: 'reserve' }),
-    target: new StreamTarget(new WritableStream({ write(c) { file.write(c.data, { at: c.position }); bytes = Math.max(bytes, c.position + c.data.byteLength); } }), { chunked: true, chunkSize: 4 * 2 ** 20 }),
-  });
+  if (!codec && !only) throw new Error(`This browser cannot encode ${o.format.toUpperCase()} at ${width}x${height}. Try ${o.format === 'mp4' ? 'WebM' : 'MP4'} or a smaller size.`);
+  const frames = Math.max(1, Math.round(seconds * fps)), samples = Math.round((frames / fps) * RATE), file = await draft(o.format, guessBytes(p, { ...o, audio: sound }, seconds));
+  const format: OutputFormat = o.format === 'webm' ? new WebMOutputFormat() : o.format === 'mp3' ? new Mp3OutputFormat() : o.format === 'wav' ? new WavOutputFormat({ large: samples * 4 > 4e9 }) : new Mp4OutputFormat({ fastStart: 'reserve' });
+  const out = new Output({ format, target: file.target() }), canvas = codec && new OffscreenCanvas(width, height), renderer = canvas && new Renderer(canvas, pool), mixer = new Mixer(pool);
   let codecA: AudioCodec | null = null; const older = new Set(encoders);
   try {
-    const video = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
-    out.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames + 8 });
+    const video = canvas && new CanvasSource(canvas, { codec: codec!, bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
+    if (video) out.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames + 8 });
     let audio: AudioSampleSource | null = null;
-    if (sound) { codecA = await pickAudio(o.format); audio = new AudioSampleSource({ codec: codecA, bitrate: 192000 }); out.addAudioTrack(audio, { maximumPacketCount: Math.ceil(samples / 960) + 64 }); }
+    if (sound) { codecA = await pickAudio(o.format); audio = new AudioSampleSource({ codec: codecA, ...(o.format === 'wav' ? {} : { bitrate: SOUND_BITS.video }) } as ConstructorParameters<typeof AudioSampleSource>[0]); out.addAudioTrack(audio, { maximumPacketCount: Math.ceil(samples / 960) + 64 }); }
     await out.start();
     let done = 0;
     for (let i = 0; i < frames; i++) {
       if (signal.cancelled) throw new Error('Export cancelled');
       // Sound goes in just ahead of the picture, a second at a time.
       if (audio && done < samples && done / RATE <= i / fps) {
-        const n = Math.min(RATE, samples - done), [l, r] = await mixer.mix(q, Math.round(from * RATE) + done, n), data = new Float32Array(n * 2); data.set(l); data.set(r, n); dither(data, done + level, level);
+        const n = Math.min(RATE, samples - done), [l, r] = await mixer.mix(p, Math.round(from * RATE) + done, n), data = new Float32Array(n * 2); data.set(l); data.set(r, n); dither(data, done + level, level);
         const s = new AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: RATE, timestamp: done / RATE }); await answered(audio.add(s), signal); s.close(); done += n;
       }
-      const at = (from + i / fps) * p.fps; await renderer.render(q, fps === p.fps ? Math.round(at) : at); renderer.prime(q, at, p.fps);
-      if (renderer.comp.gl.isContextLost()) throw new Error('The graphics driver restarted during the export. Export again.');
-      await answered(video.add(i / fps, 1 / fps), signal);
+      if (video && renderer) {
+        const at = (from + i / fps) * p.fps; await renderer.render(p, fps === p.fps ? Math.round(at) : at); renderer.prime(p, at, p.fps);
+        if (renderer.comp.gl.isContextLost()) throw new Error('The graphics driver restarted during the export. Export again.');
+        await answered(video.add(i / fps, 1 / fps), signal);
+      }
       if (i % 5 === 0) progress(i / frames);
     }
-    await answered(out.finalize(), signal, 60); file.flush(); file.close();
-  } catch (e) { await Promise.race([out.cancel().catch(() => {}), new Promise(r => setTimeout(r, 1500))]); for (const w of [...encoders]) if (!older.has(w)) w.terminate(); try { file.close(); } catch { /* already closed */ } const left = await room(); await dir.removeEntry(name).catch(() => {}); if (e instanceof DOMException && (e.name === 'QuotaExceededError' || left < need - bytes)) throw noRoom(need); throw e; }
-  finally { renderer.reset(); mixer.reset(); renderer.comp.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+    await answered(out.finalize(), signal, 60); file.done();
+  } catch (e) { await Promise.race([out.cancel().catch(() => {}), new Promise(r => setTimeout(r, 1500))]); for (const w of [...encoders]) if (!older.has(w)) w.terminate(); throw await file.drop(e); }
+  finally { free(renderer); mixer.reset(); }
   progress(1);
-  return { file: name, bytes, seconds, took: (performance.now() - t0) / 1000, width, height, video: codec, audio: codecA };
+  return { file: file.name, bytes: file.size(), seconds, took: took(), width, height, video: codec, audio: codecA };
+}
+const free = (r: Renderer | null) => { r?.reset(); r?.comp.gl.getExtension('WEBGL_lose_context')?.loseContext(); };
+
+/** A GIF: small, without sound, and with at most 256 colours in each picture. */
+async function moving(p: Project, pool: MediaPool, o: ExportOptions, from: number, seconds: number, progress: (done: number) => void, signal: { cancelled: boolean }, took: () => number): Promise<ExportResult> {
+  const { GIFEncoder, applyPalette, quantize } = await import('gifenc'), { width, height } = outputSize(p, Math.min(o.height ?? GIF.side, 1080)), frames = Math.max(1, Math.round((seconds * 1000) / GIF.hold));
+  const file = await draft('gif', guessBytes(p, o, seconds)), renderer = new Renderer(new OffscreenCanvas(width, height), pool), flat = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!, gif = GIFEncoder({ auto: false });
+  try {
+    gif.writeHeader();
+    for (let i = 0; i < frames; i++) {
+      if (signal.cancelled) throw new Error('Export cancelled');
+      const at = (from + (i * GIF.hold) / 1000) * p.fps; await renderer.render(p, Math.round(at)); renderer.prime(p, at, p.fps); flat.drawImage(renderer.comp.canvas as OffscreenCanvas, 0, 0);
+      const { data } = flat.getImageData(0, 0, width, height), palette = quantize(data, 256); gif.writeFrame(applyPalette(data, palette), width, height, { palette, first: i === 0, delay: GIF.hold, repeat: 0 }); file.write(gif.bytes()); gif.reset(); progress(i / frames);
+    }
+    gif.finish(); file.write(gif.bytes()); file.done();
+  } catch (e) { throw await file.drop(e); } finally { free(renderer); }
+  progress(1); return { file: file.name, bytes: file.size(), seconds, took: took(), width, height, video: 'gif', audio: null };
 }
