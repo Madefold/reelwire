@@ -1,10 +1,8 @@
-# Kynelume
+# Reelwire
 
-Kynelume is an open-source video editor that runs in your browser, built so external AI coding agents like **Claude Code** and **OpenAI Codex** can drive the same timeline you see—live, with full undo.
+Open-source video editor that runs in your browser, built so external AI coding agents like **Claude Code** and **OpenAI Codex** can drive the same timeline you see—live, with full undo.
 
 No AI is built inside the editor. Your own agent connects over MCP, looks at real rendered frames, listens for silence, edits in atomic batches, writes custom GLSL effects or transitions when needed, and leaves every change as one labelled undo step.
-
-The repository, local bridge and MCP integration retain the name `reelwire` for compatibility.
 
 **Try it now: https://mohitrai6236.github.io/reelwire/** (Chrome or Edge). Your videos stay on your device.
 
@@ -16,7 +14,7 @@ Insert moves only the main track. Separate music, titles and captions keep their
 
 ## Review an edit before delivery
 
-Open **Review** in the right panel. **Find pauses** measures the mixed audio locally. Enter the desired final length in seconds, or leave it blank for the shortest proposed edit. Kynelume distributes the reduction across interior pauses, keeps breathing room on both sides and avoids text, transitions and clip boundaries. If there is too little quiet time, the panel shows the closest achievable runtime.
+Open **Review** in the right panel. **Find pauses** measures the mixed audio locally. Enter the desired final length in seconds, or leave it blank for the shortest proposed edit. Reelwire distributes the reduction across interior pauses, keeps breathing room on both sides and avoids text, transitions and clip boundaries. If there is too little quiet time, the panel shows the closest achievable runtime.
 
 Click a timestamp to inspect the original, or pause playback and use **Hear** to audition the edited join without changing the timeline. Uncheck any pauses you want to keep. Applying the proposal cuts **all tracks**, including music and overlays, in one undo step. Quiet audio can still contain important action. Continuous music can mask pauses.
 
@@ -26,7 +24,7 @@ Click a timestamp to inspect the original, or pause playback and use **Hear** to
 
 1. Select a visual clip, open **Effects**, and choose **Shape mask** to reveal a layer underneath or **Spot mosaic** to pixelate a region.
 2. In **Adjust → Effects**, set the radii, angle and feather. Turn on **Rectangle** for straight sides.
-3. Move the playhead over the clip. Click the diamonds next to **Centre x** and **Centre y**, move forward, then change the two values. Kynelume animates between positions. Add more points to follow a subject manually.
+3. Move the playhead over the clip. Click the diamonds next to **Centre x** and **Centre y**, move forward, then change the two values. Reelwire animates between positions. Add more points to follow a subject manually.
 
 Every numeric effect control supports keyframes, including the intensity of **Split tone** and **Lens split**. For a cut between adjacent clips, try **Light leak**, **Spin zoom** or **Staggered strips** under **Transitions**.
 
