@@ -65,7 +65,7 @@ Then click **Connect Claude Code or Codex** on the website, click **Connect to t
 
 ## Host your own copy
 
-`npm run build` puts a plain website in `dist/web`. Any static host works, at any address. A fork of this repository publishes itself to GitHub Pages once you choose **GitHub Actions** under Settings, Pages.
+`npm run build` puts a plain website in `dist/web`. Any static host works, at any address. A public fork of this repository publishes itself to GitHub Pages once you choose **GitHub Actions** under Settings, Pages. From a private one, `npm run publish:site` sends only the finished website to a separate public repository.
 
 ## Connect Claude Code or Codex
 

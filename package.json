@@ -25,7 +25,8 @@
     "start": "node scripts/start.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "publish:site": "npm run check && node scripts/publish-site.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",
