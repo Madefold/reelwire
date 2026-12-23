@@ -61,6 +61,8 @@ export interface Clip {
   duration: number;
   in: number;
   speed: number;
+  /** Voices keep their pitch at other speeds. Only stored when that is switched off. */
+  keepPitch?: false;
   volume: number;
   fadeIn: number;
   fadeOut: number;

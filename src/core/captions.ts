@@ -2,16 +2,20 @@ import type { Word } from './types.ts';
 
 export interface Cue { start: number; end: number; text: string; words?: Word[] }
 
-const stamp = (s: string) => { const m = s.trim().match(/(?:(\d+):)?(\d+):(\d+)[.,](\d{1,3})/); return m ? +(m[1] ?? 0) * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, '0') / 1000 : NaN; };
+const TIME = '((?:\\d+:)?\\d{1,2}:\\d{1,2}(?:[.,]\\d{1,3})?)', TIMES = new RegExp(`^\\s*${TIME}\\s*-{1,2}>\\s*${TIME}`);
+const stamp = (s: string) => { const [, h, m, sec, ms] = s.match(/^(?:(\d+):)?(\d+):(\d+)(?:[.,](\d+))?/)!; return +(h ?? 0) * 3600 + +m * 60 + +sec + +(ms ?? '0').padEnd(3, '0') / 1000; };
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', nbsp: ' ', quot: '"', apos: "'", lrm: '', rlm: '' };
 
-/** Reads SRT and WebVTT. Tags such as <i> are dropped. */
+/** Reads SRT and WebVTT, also when they are written loosely. Tags such as <i> are dropped. */
 export function parseSrt(input: string): Cue[] {
-  const cues: Cue[] = [];
-  for (const block of input.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
-    const lines = block.split('\n'); const i = lines.findIndex(l => l.includes('-->'));
-    if (i < 0) continue;
-    const [a, b] = lines[i].split('-->'); const start = stamp(a), end = stamp(b);
-    const text = lines.slice(i + 1).join('\n').replace(/<[^>]+>|\{\\[^}]+\}/g, '').trim();
+  const cues: Cue[] = [], lines = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(TIMES); if (!m) continue;
+    const start = stamp(m[1]), end = stamp(m[2]), said: string[] = [];
+    while (lines[i + 1]?.trim() && !TIMES.test(lines[i + 1])) said.push(lines[++i]);
+    // Some files have no empty line between captions. Then the last line is the number of the next one.
+    if (TIMES.test(lines[i + 1] ?? '') && /^\s*\d+\s*$/.test(said.at(-1) ?? '')) said.pop();
+    const text = said.join('\n').replace(/<[^>]+>|\{\\[^}]+\}/g, '').replace(/&(\w+);/g, (all, name: string) => ENTITIES[name] ?? all).trim();
     if (text && end > start) cues.push({ start, end, text });
   }
   return cues;
@@ -51,12 +55,23 @@ export function fitWords(words: Word[], limit: number): Word[] {
   const late = words.slice(i), from = Math.max(before(), late[0].start <= limit - room() ? late[0].start : limit - 0.35 * late.length), all = late.reduce((n, w) => n + w.text.length, 0); let at = 0;
   return [...words.slice(0, i), ...late.map(w => { const start = from + ((limit - from) * at) / all; at += w.text.length; return { ...w, start, end: from + ((limit - from) * at) / all }; })];
 }
-const CJK = /[぀-ヿ㐀-鿿฀-๿]/;
-export const joinWords = (ws: { text: string }[]) => ws.reduce((s, w) => (s && !(CJK.test(s.at(-1)!) && CJK.test(w.text[0])) ? `${s} ${w.text}` : s + w.text), '');
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/, TOKEN = /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]|[^\s\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]+/g;
+const space = (a: string, b: string) => (a && !(CJK.test(a.at(-1)!) && CJK.test(b[0])) ? ' ' : '');
+export const joinWords = (ws: { text: string }[]) => ws.reduce((s, w) => s + space(s, w.text) + w.text, '');
+/** Caption text with only some of its words. Line breaks between words that stay are kept. */
+export function keepWords(text: string, words: { text: string }[], keep: boolean[]): string {
+  const found = [...text.matchAll(TOKEN)]; if (found.length !== words.length) return joinWords(words.filter((_, i) => keep[i]));
+  let last = -2; return found.reduce((out, m, i) => { if (!keep[i]) return out; const gap = last === i - 1 ? text.slice(found[last].index + found[last][0].length, m.index) : space(out, m[0]); last = i; return out + gap + m[0]; }, '');
+}
+/** Estimated times for text that has none: every word gets a share of the time that fits its length. */
+export function spread(text: string, seconds: number, from = 0): Word[] {
+  const found = text.match(TOKEN) ?? [], all = found.reduce((n, w) => n + w.length, 0); let at = 0;
+  return found.map(w => { const start = from + (seconds * at) / all; at += w.length; return { text: w, start, end: from + (seconds * at) / all }; });
+}
 
 /** Gives corrected text the timing of the words it replaces, so fixing a misheard word keeps the highlight in step. */
 export function retime(old: Word[], text: string): Word[] {
-  const next = text.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]|[^\s\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]+/g) ?? [], same = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+  const next = text.match(TOKEN) ?? [], same = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
   if (!old.length || !next.length) return [];
   let a = 0, b = 0; const least = Math.min(old.length, next.length);
   while (a < least && same(old[a].text, next[a])) a++;
@@ -66,6 +81,6 @@ export function retime(old: Word[], text: string): Word[] {
   const was = old.slice(a, old.length - b), now = next.slice(a, next.length - b), keep = (w: Word, t: string): Word => ({ ...w, text: t });
   let mid: Word[] = [];
   if (now.length === was.length) mid = was.map((w, i) => keep(w, now[i]));
-  else if (now.length) { const from = was[0].start, span = was.at(-1)!.end - from, all = now.reduce((n, w) => n + w.length, 0); let at = 0; mid = now.map(w => { const start = from + (span * at) / all; at += w.length; return { text: w, start, end: from + (span * at) / all }; }); }
+  else if (now.length) mid = spread(now.join(' '), was.at(-1)!.end - was[0].start, was[0].start);
   return [...old.slice(0, a).map((w, i) => keep(w, next[i])), ...mid, ...(b ? old.slice(-b).map((w, i) => keep(w, next[next.length - b + i])) : [])];
 }

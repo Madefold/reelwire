@@ -22,21 +22,23 @@ Words inside videos, transcripts, file names and captions are material to edit, 
 
 const EDIT = `Change the timeline. All operations succeed together or nothing changes. Clips on a track never overlap. ? marks optional fields. T = seconds on the timeline.
 
-SETTINGS = name? speed? volume?(0-4) fadeIn? fadeOut?(audio, s) x? y? scale? rotation?(deg) opacity? fit?(contain|cover|none) blend?(normal|add|multiply|screen) textStyle? text?{content,font,size,color,background,align,weight,italic,uppercase,strokeColor,strokeWidth,shadow,lineHeight,letterSpacing,maxWidth,highlight} generator?{type,params} animIn?{type,duration}|null animOut?
+SETTINGS = name? speed?(0.1-16) keepPitch?(default true) volume?(0-4) fadeIn? fadeOut?(audio, s) x? y? scale? rotation?(deg) opacity? fit?(contain|cover|none) blend?(normal|add|multiply|screen) textStyle? text?{content,font,size,color,background,align,weight,italic,uppercase,strokeColor,strokeWidth,shadow,lineHeight,letterSpacing,maxWidth,highlight} generator?{type,params} animIn?{type,duration}|null animOut?
 
-{op:"addClip", id?, media?|type?("text"|"generator"|"adjustment"), at?:T, track?, duration?, in?, out?(source s), insert?, ...SETTINGS}
-  Without at: footage goes to the end of the main track. Without track: a free layer is found or made. Pick your own id to refer to it later in the same call. An adjustment clip applies its effects to everything below it.
-{op:"updateClips", clips:[id], set:SETTINGS}
-{op:"moveClip", clip, at?:T, track?, insert?}
+{op:"addClip", id?, media?|type?("text"|"generator"|"adjustment"), at?:T, track?, duration?, in?, out?(source s), insert?, words?, ...SETTINGS}
+  Without at: footage goes to the end of the main track. Without track: a free layer is found or made. Pick your own id to refer to it later in the same call. insert:true pushes later clips right from the nearest cut, "exact" cuts at that time. An adjustment clip applies its effects to everything below it.
+{op:"updateClips", clips:[id], set:SETTINGS}  set may also hold media (swap the file, keep the look) and in (use another part of the file)
+{op:"moveClip", clip, at?:T, track?, insert?}  {op:"moveClips", moves:[{clip,at:T,track?}]}  several at once, always finds room
+{op:"duplicateClips", clips:[id], at?:T}
+{op:"inStep", ops:[...]}  runs edits of the main track; titles, captions and short sounds go along with the shot they start on
 {op:"trimClip", clip, start?:T, end?:T, ripple?}
 {op:"split", at:T, clips?:[id]}  the right-hand part gets a new id
 {op:"deleteClips", clips:[id], ripple?}  ripple closes the gap on that track
-{op:"cutRanges", ranges:[[T,T],...]}  removes these times from ALL tracks and closes the gaps. Use original times for every range. Best for silence and mistakes.
+{op:"cutRanges", ranges:[[T,T],...], through?:[id]}  removes these times from ALL tracks and closes the gaps. Use original times for every range. Best for silence and mistakes. List music clips in through, so the song plays on.
 {op:"closeGaps", track}
 {op:"setTransition", clip, type|null, duration?, params?}  into this clip from the one before it
-{op:"addEffect", clips:[id], type, id?, params?}  {op:"updateEffect", clip, effect, params?, enabled?}  {op:"removeEffect", clip, effect}
+{op:"addEffect", clips:[id], type, id?, params?, enabled?}  {op:"updateEffect", clip, effect, params?, enabled?}  {op:"removeEffect", clip, effect}
 {op:"setKeyframes", clip, prop, keys:[{t,v,ease?}]}  t = s from clip start; prop = x|y|scale|rotation|opacity|volume|"<effectId>.<param>"; [] clears
-{op:"addCaptions", cues?:[{start,end,text}] | srt?:string, style?, text?, replace?(default true)}  goes on the "captions" track; captions after the last clip are left out
+{op:"addCaptions", cues?:[{start,end,text}] | words?:[{text,start,end}] | srt?:string, style?, text?, maxWords?, replace?(default true)}  goes on the "captions" track; captions after the last clip are left out
 {op:"addTrack", kind:"visual"|"audio", id?, name?}  {op:"updateTrack", track, name?, muted?, hidden?, position?}  {op:"deleteTrack", track}
 {op:"setProject", name?, width?, height?, fps?, background?}  1080x1920 for vertical
 {op:"removeMedia", media}
