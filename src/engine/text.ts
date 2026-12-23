@@ -15,6 +15,8 @@ const LARGEST = 8000;
 const font = (t: TextProps, px: number) => `${t.italic ? 'italic ' : ''}${t.weight} ${px}px ${(arrived.get(t.font) ?? [t.font]).map(n => `"${n}"`).join(', ')}, "Noto Sans", "Noto Color Emoji", sans-serif`;
 const light = (hex: string) => [0.299, 0.587, 0.114].reduce((s, k, i) => s + (k * parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)) / 255, 0);
 const bare = (s: string) => s.replace(/\s/g, '').length;
+/** How much larger a word that grows is at each of its four steps. */
+const GROWN = [1, 2, 3, 4].map(i => 1 + 0.16 * Math.sin((i / 4) * Math.PI * 0.62));
 
 /** Draws a text clip as it looks `t` seconds after its start. The same moment is only drawn once. */
 export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: number, quality = 1): Raster {
@@ -35,7 +37,7 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
   }
 
   // --- lines ---
-  const gap = width(' ') * (words && mode === 'box' ? 1.5 : 1), lines: { toks: number[]; w: number }[] = [{ toks: [], w: 0 }], widths = toks.map(k => width(k.text));
+  const gap = width(' ') * (words && mode === 'box' ? 1.5 : words && mode === 'grow' ? 1.4 : 1), lines: { toks: number[]; w: number }[] = [{ toks: [], w: 0 }], widths = toks.map(k => width(k.text));
   toks.forEach((k, i) => { let l = lines.at(-1)!; if (k.br) { lines.push({ toks: [], w: 0 }); return; } const space = l.toks.length && k.space ? gap : 0; if (l.toks.length && l.w + space + widths[i] > limit) { l = { toks: [], w: 0 }; lines.push(l); l.w = widths[i]; } else l.w += space + widths[i]; l.toks.push(i); });
   // Which spoken word each piece belongs to, counted in letters because languages split differently.
   const ends: number[] = []; if (words) { let n = 0; for (const w of words) ends.push((n += bare(up(w.text)))); }
@@ -55,15 +57,18 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
   const stroke = (tx.strokeWidth / 100) * px, lh = tx.lineHeight * px, boxX = tx.background ? px * 0.45 : 0, boxY = tx.background ? px * 0.28 : 0, m = g.measureText('Hg'), asc = m.fontBoundingBoxAscent || px * 0.8, desc = m.fontBoundingBoxDescent || px * 0.2, first = (lh - asc - desc) / 2 + asc;
   // Some scripts reach further up or down than the line, so they get the room they need.
   const reach = toks.reduce((r, k) => { if (!k.text) return r; const b = g.measureText(k.text); return Math.max(r, b.actualBoundingBoxAscent - first - boxY, b.actualBoundingBoxDescent - (lh - first) - boxY); }, 0);
-  const pad = Math.ceil(stroke + (tx.shadow ? px * 0.35 : 0) + px * (mode === 'grow' ? 0.4 : 0.25) + reach), textW = Math.max(1, ...lines.map(l => l.w)), w = Math.ceil(textW + 2 * (boxX + pad)), h = Math.ceil(lines.length * lh + 2 * (boxY + pad));
+  // Half of what a word gains when it grows, and how far the words next to it step aside so that its outline does not cover them.
+  const gain = (w: number, k: number) => (w * (k - 1)) / 2, aside = (w: number, k: number) => Math.max(0, gain(w, k) + stroke * k + px * 0.1 - gap), room = words && mode === 'grow' ? Math.max(0, ...placed.map(p => Math.max(gain(p.w, GROWN[2]), aside(p.w, GROWN[2])))) : 0;
+  const pad = Math.ceil(stroke * (room ? GROWN[2] : 1) + (tx.shadow ? px * 0.35 : 0) + px * 0.25 + room + reach), textW = Math.max(1, ...lines.map(l => l.w)), w = Math.ceil(textW + 2 * (boxX + pad)), h = Math.ceil(lines.length * lh + 2 * (boxY + pad));
   if (Math.max(w, h) > LARGEST && quality > 0.05) return rasterText(clip, t, reveal, W, H, (quality * LARGEST * 0.98) / Math.max(w, h));
   const canvas = new OffscreenCanvas(w, h), c = canvas.getContext('2d')!; use(c); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.lineJoin = 'round';
 
   // --- drawing ---
   const left = (p: Placed) => pad + boxX + (tx.align === 'left' ? 0 : tx.align === 'right' ? textW - lines[p.line].w : (textW - lines[p.line].w) / 2) + p.x, top = (p: Placed) => pad + boxY + p.line * lh + first;
   const seen = (p: Placed) => (mode === 'appear' && words && p.word > now ? '' : shown >= p.from + p.size ? p.text : letters(p.text).slice(0, Math.max(0, shown - p.from)).join(''));
-  const each = (list: Placed[], fn: (s: string, x: number, y: number, p: Placed) => void) => { for (const p of list) { const s = seen(p); if (!s) continue; c.direction = p.rtl ? 'rtl' : 'ltr'; fn(s, left(p), top(p), p); } };
+  const each = (list: Placed[], fn: (s: string, x: number, y: number, p: Placed) => void) => { for (const p of list) { const s = seen(p); if (!s) continue; c.direction = p.rtl ? 'rtl' : 'ltr'; fn(s, left(p) + step(p), top(p), p); } };
   const active = words ? placed.filter(p => p.word === now) : [], boxed = mode === 'box' ? active : [], lifted = jump ? active : [], still = placed.filter(p => !lifted.includes(p));
+  const k = GROWN[jump - 1] ?? 1, a = Math.min(...lifted.map(left)), b = Math.max(...lifted.map(p => left(p) + p.w)), step = (p: Placed) => (!lifted.length || lifted.includes(p) || !lifted.some(q => q.line === p.line) ? 0 : left(p) < a ? -aside(b - a, k) : aside(b - a, k));
   const ink = (p: Placed) => { if (!words || !tx.highlight) return tx.color; if (boxed.includes(p)) return Math.abs(light(tx.color) - light(tx.highlight)) > 0.35 ? tx.color : light(tx.highlight) > 0.55 ? '#111111' : '#ffffff'; return p.word === now || (mode === 'fill' && p.word < now) ? tx.highlight : tx.color; };
   const round = (x: number, y: number, ww: number, hh: number, r: number) => { c.beginPath(); c.roundRect(x, y, ww, hh, r); c.fill(); };
   if (tx.background && shown > 0) { c.fillStyle = tx.background; round(pad, pad, w - 2 * pad, h - 2 * pad, px * 0.18); }
@@ -74,7 +79,7 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
     each(list, (s, x, y, p) => { c.fillStyle = ink(p); c.fillText(s, x, y); });
   };
   write(still);
-  if (lifted.length) { const a = Math.min(...lifted.map(left)), b = Math.max(...lifted.map(p => left(p) + p.w)), y = top(lifted[0]) - asc * 0.35, k = 1 + 0.16 * Math.sin((jump / 4) * Math.PI * 0.62); c.save(); c.translate((a + b) / 2, y); c.scale(k, k); c.translate(-(a + b) / 2, -y); write(lifted); c.restore(); }
+  if (lifted.length) { const y = top(lifted[0]) - asc * 0.35; c.save(); c.translate((a + b) / 2, y); c.scale(k, k); c.translate(-(a + b) / 2, -y); write(lifted); c.restore(); }
 
   const r: Raster = { canvas, w: w / quality, h: h / quality, key }; cache.set(key, r); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return r;

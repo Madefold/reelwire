@@ -26,5 +26,17 @@ try {
   // Every way to mark the spoken word, half a second into the second word.
   await p.evaluate(() => { ed.run(['color', 'box', 'grow', 'fill', 'appear'].map((spoken, i) => ({ op: 'addClip', id: spoken, type: 'text', at: i * 2, track: 'main', duration: 2, textStyle: 'caption', y: 0, text: { content: `say it with ${spoken}`, size: 9, spoken }, words: `say it with ${spoken}`.split(' ').map((text, k) => ({ text, start: k / 2, end: (k + 1) / 2 })) })), 'Test'); });
   const looks = await p.evaluate(async () => { const s = await ed.work.call('sheet', [0.6, 2.6, 4.56, 6.6, 8.6], 1440), f = new FileReader(); return new Promise(ok => { f.onload = () => ok(f.result); f.readAsDataURL(s.blob); }); }); if (SHOT) writeFileSync(`${SHOT}/spoken.jpg`, Buffer.from(looks.split(',')[1], 'base64'));
+  // A word that grows pushes the others aside instead of covering them, and nothing of it is cut off.
+  const grown = await p.evaluate(async () => {
+    ed.run([{ op: 'deleteClips', clips: ['color', 'box', 'grow', 'fill', 'appear'] }], 'Test');
+    const shot = async (text, word, background) => {
+      ed.run([{ op: 'setProject', width: 1080, height: 1920, background }, { op: 'addClip', id: 'probe', type: 'text', track: 'main', at: 0, duration: 8, textStyle: 'caption-pop', y: 0, text: { content: text, maxWidth: 1 }, words: text.split(' ').map((text, i) => ({ text, start: i + 1, end: i + 2 })) }], 'Test');
+      const [b] = await ed.work.call('thumbs', [{ project: ed.project, frame: Math.round((word + 1.5) * 30) }], 1080, 1920), g = new OffscreenCanvas(1080, 1920).getContext('2d'); g.drawImage(b, 0, 0); ed.run([{ op: 'deleteClips', clips: ['probe'] }], 'Test');
+      const d = g.getImageData(0, 0, 1080, 1920).data, green = [1080, 0], black = [1080, 0]; let white = 0; for (let i = 0; i < d.length; i += 4) { const x = (i / 4) % 1080, [r, q, b] = [d[i], d[i + 1], d[i + 2]], to = Math.max(r, q, b) < 40 ? black : q > 180 && r < 120 ? green : null; if (Math.max(r, q, b) - Math.min(r, q, b) < 12) white += r / 255; if (to) { to[0] = Math.min(to[0], x); to[1] = Math.max(to[1], x); } } return { white, green, black };
+    }, out = {};
+    for (const [text, word, rest] of [['And a broken', 2, 'And a'], ['Every video', 0, 'video'], ['It is unbelievable', 2, 'It is'], ['Give up', 0, 'up']]) out[text] = (await shot(text, word, '#000000')).white / (await shot(rest, -1, '#000000')).white;
+    const { green, black } = await shot('Responsibilities', 0, '#ffffff'); return { out, sides: [green[0] - black[0], black[1] - green[1]] };
+  });
+  for (const [text, part] of Object.entries(grown.out)) assert.ok(part > 0.985, `${text}: only ${Math.round(part * 100)}% of the other words can be seen`); for (const s of grown.sides) assert.ok(s >= 13, `the outline of a long word is ${s} pixels wide at the side`); console.log('  ok  a word that grows covers nothing', JSON.stringify(grown));
   assert.deepEqual(x.errors, []); console.log('ok: words appear in the right order in every script');
 } finally { await x.close(); }
