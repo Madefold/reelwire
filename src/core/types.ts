@@ -141,6 +141,8 @@ export interface Project {
   /** Bottom of the picture first. */
   tracks: Track[];
   extensions: ShaderDef[];
+  /** A short remembers the project and the words it was made from. */
+  short?: { of: string; key: string };
 }
 
 export const DEFAULT_TEXT: TextProps = {

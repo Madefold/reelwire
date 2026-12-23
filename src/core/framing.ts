@@ -152,6 +152,7 @@ export function followOps(p: Project, found: Map<string, Part[]>): Op[] {
 }
 /** The same for a clip outside of a project: shots without a face become clips of their own that show the whole picture. */
 export function divide(p: Project, c: Clip, parts: Part[], least = 1): Clip[] {
+  if (!parts.length) return [{ ...c, fit: 'blur', x: 0, y: 0 }];
   const groups: Part[][] = []; for (const s of parts) { const g = groups.at(-1); if (g && (!!g[0].keys === !!s.keys || s.to - s.from < least * p.fps)) g.push(s); else groups.push([s]); }
   return groups.map((g, i) => {
     const from = i ? g[0].from : 0, to = groups[i + 1]?.[0].from ?? c.duration, cut = groups.length > 1 ? slice(p, c, from, to, i ? newId('c') : c.id) : c; if (!g.some(s => s.keys)) return { ...cut, fit: 'blur', x: 0, y: 0 };

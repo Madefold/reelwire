@@ -93,7 +93,7 @@ function quiet(p: Project, c: Clip, x: number, y: number, l?: Float32Array): [nu
   if (i(y) > from) out.push([t(from), y]); return out;
 }
 
-const cutOps = (p: Project, cuts: Cut[]): Op[] => (cuts.length ? [{ op: 'cutRanges', ranges: cuts.map(c => [c.from, c.to]), through: playsOn(p) }] : []);
+export const cutOps = (p: Project, cuts: Cut[]): Op[] => (cuts.length ? [{ op: 'cutRanges', ranges: cuts.map(c => [c.from, c.to]), through: playsOn(p) }] : []);
 /** Takes words out of the video, from the first to the last one of each run. */
 export function cutRuns(p: Project, runs: [number, number][], levels?: Levels): Op[] { const gone: (Kind | null)[] = said(p).map(() => null); for (const [a, b] of runs) gone.fill('words', a, b + 1); return cutOps(p, plan(p, gone, new Map(), levels)); }
 export const cutWords = (p: Project, from: number, to: number, levels?: Levels) => cutRuns(p, [[from, to]], levels);
