@@ -1,5 +1,6 @@
 import { cuesFromWords } from '../../core/captions.ts';
-import { loudness, merge, quietest, unheard, voices, weave } from '../../core/hearing.ts';
+import { loudness, quietest, unheard, voices, weave } from '../../core/hearing.ts';
+import { merge } from '../../core/ranges.ts';
 import { isFiller, said, type Said } from '../../core/script.ts';
 import type { Word } from '../../core/types.ts';
 import { ed, type Job } from '../editor.ts';

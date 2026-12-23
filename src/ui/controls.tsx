@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Swatch } from './color.tsx';
-import type { Question } from './editor.ts';
+import type { Job, Question } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { nice } from './keys.ts';
 import { Picker, Pop, type Option } from './pop.tsx';
@@ -37,6 +37,11 @@ export function Color({ label, value, onDraft, onCommit, off, clear }: { label: 
 export function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) { return <button type="button" role="switch" aria-checked={on} aria-label={label} className="toggle" onClick={() => onChange(!on)}><i /></button>; }
 export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string }[]; onChange: (v: T) => void }) {
   return <div className="segments" role="radiogroup" aria-label={label}>{options.map(o => <button type="button" key={o.id} role="radio" aria-checked={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.name}</button>)}</div>;
+}
+
+/** How far a job is, and a way to stop it. */
+export function Progress({ job, doing }: { job: Job; doing: string }) {
+  return <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? (job.done >= 1 ? 'Almost done' : `${doing}, ${Math.round(job.done * 100)}%`)}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div>;
 }
 
 /** While it is locked, only what is in it can close it, and `locked` hears about the Escape key. */

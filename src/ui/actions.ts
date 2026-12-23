@@ -2,6 +2,8 @@ import type { Op } from '../core/ops.ts';
 import { sampleMusic, sampleOps } from '../core/sample.ts';
 import { clipEnd, newId, projectFrames, type Clip, type ShaderKind } from '../core/types.ts';
 import { ed } from './editor.ts';
+import { croppable } from './faces/faces.ts';
+import { follow } from './faces/Follow.tsx';
 
 export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt';
 export function chooseFiles(accept = ACCEPT, multiple = true): Promise<File[]> {
@@ -54,5 +56,9 @@ export const hasContent = () => projectFrames(ed.project) > 0;
 /** After a shape change, shots that no longer match get black bars. One click fills the frame instead. */
 export function offerFill() {
   const p = ed.project, shape = p.width / p.height, ids = p.tracks.find(t => t.id === ed.mainId)?.clips.filter(c => { const m = p.media.find(x => x.id === c.mediaId); return c.fit === 'contain' && m?.width && m.height && Math.abs(m.width / m.height / shape - 1) > 0.02; }).map(c => c.id) ?? [];
-  if (ids.length) ed.toast('Your video leaves empty bars in this shape.', false, { label: 'Fill the frame', run: () => { ed.do([{ op: 'updateClips', clips: ids.filter(id => ed.project.tracks.some(t => t.clips.some(c => c.id === id))), set: { fit: 'cover' } }], 'Fill the frame'); } });
+  if (ids.length) ed.toast('Your video leaves empty bars in this shape.', false, { label: 'Fill the frame', run: () => {
+    const left = ids.filter(id => ed.project.tracks.some(t => t.clips.some(c => c.id === id))); if (!left.length || !ed.do([{ op: 'updateClips', clips: left, set: { fit: 'cover' } }], 'Fill the frame')) return;
+    // Filling the frame cuts off the sides, so whoever talks should be in what is left.
+    if (croppable(left).length) follow(left, true);
+  } });
 }

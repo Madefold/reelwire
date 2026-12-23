@@ -52,6 +52,7 @@
     "esbuild": "^0.28.2",
     "gifenc": "^1.0.3",
     "mediabunny": "^1.66.8",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",

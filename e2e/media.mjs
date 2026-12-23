@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { interview } from './interview.mjs';
 
 export const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
 const force = process.argv.includes('--force'), ff = args => new Promise((ok, no) => { const p = spawn('ffmpeg', ['-y', '-v', 'error', ...args], { stdio: ['ignore', 'inherit', 'inherit'] }); p.on('error', no); p.on('close', c => c ? no(new Error(`ffmpeg stopped with code ${c}: ${args.join(' ')}`)) : ok()); });
@@ -25,6 +26,7 @@ const FILES = {
   'dolby.mkv': f => ff([...lavfi('testsrc2=size=640x360:rate=30:duration=2'), ...lavfi('sine=frequency=700:duration=2'), ...h264, '-c:a', 'ac3', '-ac', '2', '-b:a', '192k', f]),
   'dts.mkv': f => ff([...lavfi('testsrc2=size=640x360:rate=30:duration=2'), ...lavfi('sine=frequency=700:duration=2'), ...h264, '-c:a', 'dca', '-strict', '-2', '-ac', '2', f]),
   'dts.mka': f => ff([...lavfi('sine=frequency=700:duration=2'), '-c:a', 'dca', '-strict', '-2', '-ac', '2', f]),
+  'interview.mp4': interview,
   'talk.mp4': async f => {
     const seconds = 26, chain = LINES.map(([, rest], i) => `[${i + 1}:a]aresample=48000,apad=pad_dur=${rest}[s${i}]`).join(';') + ';' + LINES.map((_, i) => `[s${i}]`).join('') + `concat=n=${LINES.length}:v=0:a=1,volume=1.6[a]`;
     await ff([...lavfi(`testsrc2=size=1280x720:rate=30:duration=${seconds}`), ...LINES.flatMap(([say]) => lavfi(`flite=voice=slt:text='${say.replace(/[,']/g, m => '\\' + m)}'`)), '-filter_complex', chain, '-map', '0:v', '-map', '[a]', ...h264, ...aac, '-shortest', f]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { loudness, merge, quietest, settle, sounds, unheard, voices, weave } from '../src/core/hearing.ts';
+import { loudness, quietest, settle, sounds, unheard, voices, weave } from '../src/core/hearing.ts';
+import { merge } from '../src/core/ranges.ts';
 import type { Word } from '../src/core/types.ts';
 import { base, run } from './helpers.ts';
 

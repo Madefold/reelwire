@@ -1,4 +1,5 @@
 import { fitWords } from './captions.ts';
+import { merge, missing, type Range } from './ranges.ts';
 import { clipEnd, type Media, type Project, type Word } from './types.ts';
 
 /** Turns what a speech model writes into words with times that can be cut at. Loudness is RMS, 100 values per second. */
@@ -103,14 +104,10 @@ export function voices(p: Project, levels: Map<string, Float32Array>): string[] 
   return [...out];
 }
 
-type Range = [number, number];
-export function merge(list: Range[], near = 0.05): Range[] { const out: Range[] = []; for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) { const l = out.at(-1); if (l && a <= l[1] + near) l[1] = Math.max(l[1], b); else out.push([a, b]); } return out; }
 /** The parts of a file that are on the timeline and have not been listened to. Small files, and those that are used for the most part, are taken whole. */
 export function unheard(p: Project, m: Media): Range[] {
   const used = merge(p.tracks.flatMap(t => t.clips.filter(c => c.mediaId === m.id).map((c): Range => [Math.max(0, c.in - 1), Math.min(m.duration, c.in + ((clipEnd(c) - c.start) / p.fps) * c.speed + 1)]))), all = used.reduce((n, [a, b]) => n + b - a, 0);
-  const want: Range[] = all && (m.duration < 180 || all > 0.6 * m.duration) ? [[0, m.duration]] : used, out: Range[] = [];
-  for (const [a, b] of want) { let from = a; for (const [x, y] of merge(m.heard ?? [])) { if (y <= from || x >= b) continue; if (x - from > 0.3) out.push([from, x]); from = Math.max(from, y); } if (b - from > 0.3) out.push([from, b]); }
-  return out;
+  return missing(all && (m.duration < 180 || all > 0.6 * m.duration) ? [[0, m.duration]] : used, m.heard ?? []);
 }
 /** Adds the words of a newly heard stretch to those that are known. */
 export const weave = (old: Word[], fresh: Word[], from: number, to: number): Word[] => [...old.filter(w => { const m = (w.start + w.end) / 2; return m < from || m >= to; }), ...fresh].sort((a, b) => a.start - b.start);

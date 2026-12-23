@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Segments, Select } from '../controls.tsx';
+import { Progress, Segments, Select } from '../controls.tsx';
 import { ed, useEd, type Job } from '../editor.ts';
 import { HINGLISH, LANGUAGES, MODELS, modelFor, type Size } from './languages.ts';
 
@@ -22,7 +22,4 @@ export function ListenOptions() {
     <p className="note">{here ? 'Your video stays on this computer.' : `Your video stays on this computer. The first time takes a download of ${MODELS[size].mb} MB.`}</p>
   </>;
 }
-/** How far listening is, and a way to stop it. */
-export function Hearing({ job }: { job: Job }) {
-  return <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? (job.done >= 1 ? 'Almost done' : `Listening, ${Math.round(job.done * 100)}%`)}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div>;
-}
+export const Hearing = ({ job }: { job: Job }) => <Progress job={job} doing="Listening" />;

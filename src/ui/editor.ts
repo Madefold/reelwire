@@ -18,7 +18,7 @@ export interface Toast { id: number; text: string; bad?: boolean; action?: { lab
 export interface Question { title: string; text?: string; action: string; /** What saying no is called. */ no?: string; bad?: boolean; answer: (yes: boolean) => void }
 /** A finished export, ready to be watched or saved again. */
 export interface Made { name: string; url: string; result: ExportResult }
-export interface Job { id: number; kind: 'export' | 'transcribe'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
+export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces'; label: string; done: number; note?: string; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'script' | 'text' | 'transitions' | 'effects' | 'captions';
 export type Dialog = 'export' | 'record' | 'connect' | 'keys' | null;
@@ -155,7 +155,7 @@ export class Editor {
   /** Opens a project. False when another tab has it open. */
   async load(p: Project): Promise<boolean> {
     if (!(await this.claim(p.id))) { this.toast(`"${p.name}" is open in another tab. Close it there first.`, true); return false; }
-    this.halt(); for (const j of this.jobs.values()) if (j.kind === 'transcribe' && j.state === 'running') j.cancel?.();
+    this.halt(); for (const j of this.jobs.values()) if (j.kind !== 'export' && j.state === 'running') j.cancel?.();
     for (const id of this.files.keys()) this.forget(id);
     this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
     await Promise.all(p.media.map(async m => { const f = await store.readMedia(m.id); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
