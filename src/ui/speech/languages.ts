@@ -14,6 +14,8 @@ export const MODELS: Record<Size, { repo: string; revision: string; dtype: strin
   better: { repo: 'onnx-community/whisper-small_timestamped', revision: '65caa70f294b46e1c33ff820aae6b16d048ab818', dtype: 'q8', mb: 250 },
   hinglish: { repo: 'di12355/whisper-hinglish-swift-onnx', revision: '6118804d83d1b63f01f57654f1d9809174e7d7fe', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' }, mb: 135 },
 };
+/** The library asks for the newest version of some small files, whatever version it was told. This is the same file in the tested version, which may be stored already. */
+export function tested(url: string): string { const m = Object.values(MODELS).find(m => url.includes(`/${m.repo}/resolve/main/`)); return m ? url.replace('/resolve/main/', `/resolve/${m.revision}/`) : url; }
 /** The quick model is good at English. Other languages need the larger one. */
 export const modelFor = (language: string, accurate?: boolean): Size => (language === HINGLISH ? 'hinglish' : accurate ?? !language.startsWith('en') ? 'better' : 'quick');
 /** Models tidy speech up and leave "um" out. A line in front that has them makes them write down what was really said. */

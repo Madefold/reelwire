@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { MODELS, tested } from '../src/ui/speech/languages.ts';
 import { steady } from '../src/ui/speech/steady.ts';
 
 const DATA = Uint8Array.from({ length: 3e6 }, (_, i) => i % 251);
@@ -18,4 +19,10 @@ it('a download goes on where the connection broke', async () => { const s = serv
 it('a server that is busy or out of reach is asked again', async () => { const s = server(['refuse', 503]); expect((await load(s)).length).toBe(DATA.length); expect(s.asked.length).toBe(3); });
 it('gives up when nothing helps, and never mixes up a file', async () => {
   await expect(load(server(Array(9).fill('refuse')))).rejects.toThrow(/fetch/); await expect(load(server(Array(20).fill(0)))).rejects.toThrow(); await expect(load(server([1e6], false))).rejects.toThrow(/network/);
+});
+
+describe('speech model addresses', () => {
+  const at = (repo: string, version: string, file = 'tokenizer_config.json') => `https://huggingface.co/${repo}/resolve/${version}/${file}`;
+  it('always lead to the version that was tested', () => { for (const m of Object.values(MODELS)) { expect(tested(at(m.repo, 'main'))).toBe(at(m.repo, m.revision)); expect(tested(at(m.repo, m.revision))).toBe(at(m.repo, m.revision)); } });
+  it('leave files of others alone', () => { expect(tested(at('somebody/else', 'main'))).toBe(at('somebody/else', 'main')); expect(tested('http://localhost:4717/assets/main.js')).toBe('http://localhost:4717/assets/main.js'); });
 });
