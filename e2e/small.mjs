@@ -55,7 +55,7 @@ await test('two fingers resize and turn a clip on the picture', async () => {
   assert.ok(c.scale > 1.2 && c.scale < 2.2, `scale ${c.scale}`); assert.ok(c.rotation > 35 && c.rotation < 65, `turned ${c.rotation}`); assert.equal(await p.evaluate(() => ed.history.past.at(-1).label), 'Resize on canvas'); return { scale: c.scale, turned: c.rotation };
 });
 await test('text: a tap on a style opens the words, and the keyboard leaves room for the picture', async () => {
-  await fresh(); await tab('Text').tap(); await p.locator('.styles button').first().tap(); await wait(200); assert.ok(await p.evaluate(() => document.activeElement?.matches('.adjust textarea'))); await p.setViewportSize({ width: 360, height: 400 }); await wait(200);
+  await fresh(); await tab('Text').tap(); await p.locator('.styles button').first().tap(); await p.waitForFunction(() => document.activeElement?.matches('.adjust textarea'), null, { timeout: 10000 }); await p.setViewportSize({ width: 360, height: 400 }); await wait(200);
   const r = await p.evaluate(() => { const c = document.querySelector('.canvas').getBoundingClientRect(), t = document.activeElement.getBoundingClientRect(); return { picture: Math.round(c.height), field: t.top >= c.bottom && t.bottom <= innerHeight }; }); await p.setViewportSize({ width: 360, height: 740 }); assert.ok(r.picture > 90 && r.field, JSON.stringify(r)); return r;
 });
 await test('a track is muted and hidden from the button at its start', async () => { await fresh(); await p.locator('.head.one button[aria-label=Logos]').tap(); await p.getByRole('menuitem', { name: 'Hide' }).tap(); assert.equal(await p.evaluate(() => ed.project.tracks.find(t => t.id === 'top').hidden), true); });
@@ -76,7 +76,7 @@ await test('help: every topic opens and leads somewhere', async () => {
   await p.getByRole('button', { name: 'Help and settings' }).tap(); await p.getByRole('menuitem', { name: 'Help' }).tap(); const n = await p.locator('.help section').count(); assert.ok(n >= 10);
   for (let i = 0; i < n; i++) {
     if (!(await p.locator('.help').count())) await p.evaluate(() => ed.set({ dialog: 'help' })); const s = p.locator('.help section').nth(i), head = s.locator('h3 button'); if (await head.getAttribute('aria-expanded') !== 'true') await head.tap();
-    assert.equal(await s.locator('li').count(), 3); assert.equal(await p.locator('.help ol').count(), 1, 'one at a time'); await s.locator('.btn').tap(); await wait(80); assert.equal(await p.locator('.help').count(), 0); await p.evaluate(() => ed.set({ dialog: null })); await wait(40);
+    assert.equal(await s.locator('li').count(), 3); assert.equal(await p.locator('.help ol').count(), 1, 'one at a time'); await s.locator('.btn').tap(); await p.locator('.help').waitFor({ state: 'detached', timeout: 10000 }); await p.evaluate(() => ed.set({ dialog: null })); await wait(40);
   }
   assert.equal(await p.locator('.if-keys').count() ? await p.locator('.if-keys').first().isVisible() : false, false, 'phones have no keys'); return { topics: n };
 });
