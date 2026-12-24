@@ -22,7 +22,8 @@ const ALL = {
 /** Not part of a normal run: one measures, one takes pictures, one needs an agent that is signed in. */
 const APART = ['bench', 'audit', 'live-agents'];
 
-const words = process.argv.slice(2), at = words.indexOf('--lanes'), wish = at < 0 ? 0 : Number(words.splice(at, 2)[1]), quick = words.includes('--quick'), named = words.filter(w => !w.startsWith('--')), wrong = named.filter(n => !ALL[n] && !APART.includes(n));
+const words = process.argv.slice(2), at = words.indexOf('--lanes'), wish = at < 0 ? 0 : Number(words.splice(at, 2)[1]), quick = words.includes('--quick'), named = words.filter(w => !w.startsWith('--')), wrong = named.filter(n => !ALL[n] && !APART.includes(n)), odd = words.find(w => w.startsWith('--') && w !== '--quick');
+if (odd || (at >= 0 && !(wish > 0))) { console.error(odd ? `There is no option ${odd}. There are --quick and --lanes <number>.` : 'Say how many checks may run at a time: --lanes 2'); process.exit(1); }
 if (wrong.length) { console.error(`There is no check called ${wrong.join(' or ')}. Choose from: ${[...Object.keys(ALL), ...APART].join(', ')}`); process.exit(1); }
 if (stale(root)) { console.log('Building the editor'); if (spawnSync('npm', ['run', 'build', '--silent'], { stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' }).status) process.exit(1); }
 await media(); mkdirSync(OUT, { recursive: true });

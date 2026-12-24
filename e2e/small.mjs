@@ -1,12 +1,12 @@
 // small.mjs  - Reelwire on a phone: one panel at a time, and everything done with fingers. Also help, light and dark, and the covers of the apps.
 import assert from 'node:assert/strict';
-import { add, checks, start } from './lib.mjs';
+import { add, checks, start, still } from './lib.mjs';
 
 const x = await start({ port: 4780, phone: true }), { p } = x, { test, done } = checks(), wait = ms => p.waitForTimeout(ms), cdp = await x.ctx.newCDPSession(p);
 const M = 'e2e/media/', touch = (type, ...at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
 /** Fingers from here to there. `rest` is how long they stay before they move. */
 const swipe = async (from, to, { rest = 0, steps = 12 } = {}) => { await touch('touchStart', ...from); if (rest) await wait(rest); for (let i = 1; i <= steps; i++) { await touch('touchMove', ...from.map(([a, b], n) => [a + ((to[n][0] - a) * i) / steps, b + ((to[n][1] - b) * i) / steps])); await wait(16); } await wait(60); await touch('touchEnd'); await wait(250); };
-const middle = async sel => { const b = await p.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }, left = () => p.locator('.tl-scroll').evaluate(e => e.scrollLeft), clip = id => p.evaluate(id => { const c = ed.project.tracks.flatMap(t => t.clips).find(c => c.id === id); return c && { start: c.start, duration: c.duration, scale: c.scale, rotation: c.rotation, x: c.x, y: c.y }; }, id);
+const middle = async sel => { const b = await still(p.locator(sel)); return [b.x + b.width / 2, b.y + b.height / 2]; }, left = () => p.locator('.tl-scroll').evaluate(e => e.scrollLeft), clip = id => p.evaluate(id => { const c = ed.project.tracks.flatMap(t => t.clips).find(c => c.id === id); return c && { start: c.start, duration: c.duration, scale: c.scale, rotation: c.rotation, x: c.x, y: c.y }; }, id);
 const tab = name => p.getByRole('tab', { name, exact: true }), seen = sel => p.locator(sel).evaluate(e => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden'; });
 const fresh = async () => {
   await p.evaluate(() => { ed.set({ dialog: null }); return ed.create(); }); await add(p, M + 'talk.mp4', M + 'logo.png');

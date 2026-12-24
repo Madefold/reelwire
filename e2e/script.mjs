@@ -2,7 +2,7 @@
 // The words are given, so nothing is downloaded; e2e/features.mjs listens to a real voice. Usage: node e2e/script.mjs (makes its own media)
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { add, checks, start } from './lib.mjs';
+import { add, checks, start, still } from './lib.mjs';
 import { media } from './media.mjs';
 
 const M = await media(), x = await start({ port: Number(process.env.PORT ?? 4788) }), { p } = x, { test, done } = checks(), wait = ms => p.waitForTimeout(ms), SHOT = process.env.OUT;
@@ -19,11 +19,11 @@ const fresh = async (words = heard(HEARD), language = 'en') => {
 };
 const word = (t, n = 0) => p.locator('[data-w]').filter({ hasText: new RegExp(`^${t.replace(/[.?]/g, '\\$&')}$`) }).nth(n), text = () => p.locator('.words').evaluate(el => [...el.querySelectorAll('p')].map(x => x.textContent).join(' / ')), flat = async () => (await text()).replaceAll(' / ', ' '), foot = () => p.locator('.script-foot').innerText().then(s => s.split('\n')[0]);
 const picked = name => p.evaluate(n => [...(CSS.highlights.get(n) ?? [])].map(s => { const r = new Range(); r.setStart(s.startContainer, s.startOffset); r.setEnd(s.endContainer, s.endOffset); return r.toString(); }).join('|'), name), seconds = () => p.evaluate(() => ed.length / ed.project.fps), press = async (...keys) => { for (const k of keys) await p.keyboard.press(k); await wait(60); }, near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what ?? ''} ${a}, not ${b}`);
-const middle = async l => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+const middle = async l => { const b = await still(l); return [b.x + b.width / 2, b.y + b.height / 2]; };
 /** Drags over the words from one to another. */
 const over = async (a, b) => { const [x1, y1] = await middle(a), [x2, y2] = await middle(b); await p.mouse.move(x1, y1); await p.mouse.down(); await p.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 4 }); await p.mouse.move(x2, y2, { steps: 4 }); await p.mouse.up(); await wait(60); };
 /** Takes hold of the selected words at `a` and lets them go just before `b`. */
-const carry = async (a, b) => { const [x1, y1] = await middle(a), r = await b.boundingBox(); await p.mouse.move(x1, y1); await p.mouse.down(); await p.mouse.move(x1 + 12, y1 + 3, { steps: 3 }); await p.mouse.move(r.x + 3, r.y + r.height / 2, { steps: 6 }); await wait(60); };
+const carry = async (a, b) => { const [x1, y1] = await middle(a), r = await still(b); await p.mouse.move(x1, y1); await p.mouse.down(); await p.mouse.move(x1 + 12, y1 + 3, { steps: 3 }); await p.mouse.move(r.x + 3, r.y + r.height / 2, { steps: 6 }); await wait(60); };
 await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
 await test('the script reads like text, in paragraphs with their time', async () => { await fresh(); assert.equal(await text(), 'Hello and welcome back. Um, today I want to show you, uh, how to cut a video. / Today I want to show you how to cut a video. First, you open the editor. / Then you drop your clip on the timeline. That is all you need to know.'); assert.deepEqual(await p.locator('.when').allInnerTexts(), ['00:00', '00:08', '00:15']); await p.locator('.when').nth(2).click(); near(await p.evaluate(() => ed.frame / 30), 15, 0.05); });

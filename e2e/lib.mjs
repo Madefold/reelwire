@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-/** Chrome draws with the picture chip of this computer. Where there is none, as on GitHub, REELWIRE_TEST_GPU=none lets the processor do it. */
-const DRAW = ['--ignore-gpu-blocklist', ...(process.env.REELWIRE_TEST_GPU === 'none' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : [])])];
+/** Chrome draws with the picture chip of this computer. Where there is none, as on GitHub, REELWIRE_TEST_GPU=none lets the processor do it, about ten times slower. */
+export const SLOW = process.env.REELWIRE_TEST_GPU === 'none';
+const DRAW = ['--ignore-gpu-blocklist', ...(SLOW ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : [])])];
 /** A real Chrome without a window, with its own profile in `dir`. It has scrollbars, as most computers do. */
 export async function chrome(dir, { args = [], ...o } = {}) { const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright-core'); return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu', '--hide-scrollbars'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o }); }
 
@@ -31,6 +32,8 @@ export async function add(p, ...files) {
   if (!(await p.getByRole('button', { name: 'Import files' }).isVisible())) await p.getByRole('tab', { name: 'Media', exact: true }).click();
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Import files' }).click()]); await fc.setFiles(files); await p.waitForTimeout(50); await p.waitForFunction(() => !ed.importing, null, { timeout: 60000 });
 }
+/** Where something is, once it has stopped moving. A panel may still be scrolling to the spoken word. */
+export const still = l => l.first().evaluate(el => new Promise(ok => { let was, same = 0; const look = () => { const { x, y, width, height } = el.getBoundingClientRect(); same = was?.x === x && was.y === y ? same + 1 : 0; was = { x, y }; if (same > 2) ok({ x, y, width, height }); else requestAnimationFrame(look); }; look(); }));
 /** Picks an option of a dropdown the way a person does. `where` is a page or a part of it. */
 export async function choose(where, name, id) { const b = where.getByRole('combobox', { name }).first(); await b.click(); await (where.page?.() ?? where).locator(`.pop [role=option][data-value="${id}"]`).click(); }
 /** Runs named checks and remembers which ones failed. */
