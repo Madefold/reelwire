@@ -144,7 +144,7 @@ export const FAULTS = Object.keys(CHECKS) as Fault[];
 export const review = (p: Project, k: Known = {}): Finding[] => FAULTS.flatMap(f => CHECKS[f](p, k) ?? []);
 
 /** What leaves all times as they are comes first. After that, every repair is worked out from what the ones before it have left. */
-const ORDER: Fault[] = ['bars', 'covered', 'quiet', 'music', 'stops', 'flash', 'empty', 'tail', 'fast'];
+export const ORDER: Fault[] = ['bars', 'covered', 'quiet', 'music', 'stops', 'flash', 'empty', 'tail', 'fast'];
 export function repair(p: Project, k: Known = {}, kinds: Fault[] = ORDER): Op[] {
   const out: Op[] = []; let q = p; for (const f of ORDER) { const ops = kinds.includes(f) ? CHECKS[f](q, k)?.fix?.ops : undefined; if (ops) { q = applyOps(q, ops).project; out.push(...ops); } } return out;
 }

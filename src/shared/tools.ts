@@ -14,7 +14,7 @@ How to work:
    For anything about speech, use "script" after that: it reads, cuts, moves, corrects and cleans up by the words, so you need no times.
    For short vertical videos out of a long one, use "shorts" after that.
 3. Make changes with "edit". Send related operations together in one call with a short label; it is all or nothing.
-4. After visual edits, call "look" at the moments you changed and fix what looks wrong: text off screen or over faces, bad contrast, black gaps.
+4. After visual edits, call "look" at the moments you changed and fix what looks wrong: text off screen or over faces, bad contrast, black gaps. Before you say that a video is finished, call "review".
 5. Tell the user briefly what you changed. Do not export unless they ask.
 
 Times are seconds. x and y are offsets from the centre as a fraction of the canvas: x 0.5 is the right edge, y 0.5 is the bottom. Text size is a percentage of the shorter side; 5 to 7 suits captions, 10 to 16 titles.
@@ -73,6 +73,10 @@ Without make: the parts that can stand alone, best first, and which of them were
 With make: makes these parts and returns a project id for each. Take the times from the list or choose your own; begin and end with a whole sentence.`,
     schema: obj({ make: { type: 'array', minItems: 1, maxItems: 20, items: obj({ from: n('Seconds'), to: n('Seconds'), name: s('Title. Default: its first words.') }, ['from', 'to']) }, style: s('Caption style from the catalog, or "none". Default: what the user chose last, "caption-pop" at first.'), tighten: { type: 'boolean', description: 'Take out long pauses, filler words and repeats. Default: what the user chose last, true at first.' } }) },
   { name: 'follow_faces', title: 'Keep faces in the frame', description: 'Fills the frame with footage and moves the picture so that whoever talks stays in it. For wide footage in a tall or square project; set the size with setProject first. Look at the result afterwards.', schema: obj({ clips: { type: 'array', items: { type: 'string' }, description: 'Clip ids. Default: all footage that sticks out of the frame.' } }) },
+  { name: 'review', title: 'Check the video', description: `Finds what is easily missed, with times and clip ids:
+lost: files that are missing. empty: moments without a picture. tail: sound that goes on after the picture. flash: clips of a few frames, left over from cutting. bars: clips that leave empty bars. covered: text under the buttons of TikTok, Reels and Shorts, in tall videos. fast: captions that go by too fast. twice: captions that say the same line twice. quiet: voices that are too quiet, too loud or unequal. music: music that covers a voice. stops: music that ends suddenly.
+fix repairs these kinds, or everything with ["all"], as one undo step. Nothing that is said gets lost. The answer then shows what is left.`,
+    schema: obj({ fix: { type: 'array', minItems: 1, items: { type: 'string', enum: ['all', 'bars', 'covered', 'quiet', 'music', 'stops', 'flash', 'empty', 'tail', 'fast'] }, description: 'Kinds to repair. Only in the open project.' }, project: other }) },
   { name: 'catalog', title: 'List effects and styles', readOnly: true, description: 'Every effect, transition, generator, animation, text style and font, with parameters and ranges.', schema: obj({}) },
   { name: 'create_effect', title: 'Create an effect', description: `Adds a new effect, transition or generator to this project, written as a GLSL ES 3.00 function. It then works everywhere the built-in ones do. Compile errors come back so you can fix them. Always look at the result.
 effect: vec4 effect(vec2 uv), read the picture with src(uv). transition: vec4 transition(vec2 uv), use getFromColor(uv), getToColor(uv) and progress 0..1; shaders from gl-transitions.com fit. generator: vec4 generate(vec2 uv).

@@ -1,6 +1,7 @@
 import { describeCatalog, describeProject } from '../../core/describe.ts';
 import { byWords, type Wish } from '../../core/lines.ts';
 import type { Op } from '../../core/ops.ts';
+import { ORDER, bars, repair, review, type Fault } from '../../core/review.ts';
 import { said } from '../../core/script.ts';
 import { between } from '../../core/shorts.ts';
 import { copyOf, findClip, newFileId, projectFrames, type Project, type ShaderDef } from '../../core/types.ts';
@@ -8,6 +9,7 @@ import type { Content, ToolResult } from '../../shared/tools.ts';
 import { ed, type Job } from '../editor.ts';
 import { croppable, followFaces } from '../faces/faces.ts';
 import { SUBTITLES, addSubtitles } from '../importing.ts';
+import { known } from '../review/look.ts';
 import { script } from '../script/state.ts';
 import { keep, making, own, parts, recall, seconds } from '../shorts/shorts.ts';
 import { matchVolume } from '../sound/sound.ts';
@@ -36,6 +38,17 @@ async function makeShorts(a: Record<string, any>): Promise<Job> {
   const list = (a.make as { from: number; to: number; name?: string }[]).map((m, i) => { if (!(m.from >= 0 && m.to >= m.from + 1 && m.from < end)) throw new Error(`Part ${i + 1} of make needs a from and a later to, at least a second apart, within the ${end}s of this video.`); const p = between(ed.project, m.from, Math.min(end, m.to)); return m.name ? { ...p, title: String(m.name).slice(0, 80) } : p; });
   const o = { tighten: a.tighten ?? making.tighten, style: a.style === undefined ? making.style : a.style === 'none' ? null : String(a.style) }, from = ed.project;
   return keep(list, o, (made, failed) => `${made.map((m, i) => `${i + 1}. ${brief(m.project)}${m.before ? ', made before and left as it is' : ''}`).join('\n')}${failed.length ? `\nNot made: ${failed.join('; ')}` : ''}\n"${from.name}" is still open and has not changed. Give these ids as project to look, and to export_video when the user wants files.`);
+}
+
+/** Checks a project, and repairs what the agent asks for. */
+async function check(a: Record<string, any>, by: string): Promise<string> {
+  const q = await other(a.project), look = async (p: Project) => (p === q ? ed.lend(p, () => known(p)) : known(p)), kinds: Fault[] = a.fix?.includes('all') ? ORDER : a.fix ?? []; let p = q ?? ed.project, k = await look(p), done = '';
+  if (kinds.length) {
+    if (q) throw new Error(`Only the open project can be repaired. Open "${q.name}" with projects first.`); const wide = kinds.includes('bars') ? bars(p).map(c => c.id) : [], some = review(p, k).filter(f => f.fix && kinds.includes(f.kind)), ops = repair(p, k, kinds);
+    if (ops.length) { ed.run(ops, some.length === 1 ? some[0].fix!.label : `Fix ${some.length} things`, by); p = ed.project; k = await look(p); }
+    done = `${ops.length ? `Done: ${some.map(f => f.fix!.label.toLowerCase()).join(', ')}.${croppable(wide).length ? ' The sides are cut off now, so call follow_faces if somebody talks.' : ''}` : 'There was nothing to repair.'}\n`;
+  }
+  const list = review(p, k); return `${done}${list.length ? list.map(f => `${f.kind}: ${f.text}. At ${f.at.slice(0, 12).map(x => `${sec(x.frame, p)}s${x.clip ? ` [${x.clip}]` : ''}`).join(', ')}${f.at.length > 12 ? ` and ${f.at.length - 12} more` : ''}. ${f.fix ? `fix would ${f.fix.label[0].toLowerCase()}${f.fix.label.slice(1)}` : 'This needs a decision, so fix leaves it'}.`).join('\n') : 'Nothing is wrong.'}`;
 }
 
 /** Codex gives a tool call 60 s, so long work answers early with its progress. */
@@ -99,6 +112,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
       if (a.action === 'open') { if (!a.project) throw new Error('Which project? Give its id, from action list.'); const q = await other(a.project); if (q && !(await ed.open(q))) throw new Error(`"${q.name}" is open in another tab. Ask the user to close it there.`); return say(`${brief(ed.project)} is open now.`); }
       const all = await listProjects(); return say(all.map(s => `${brief(s.project)}, changed ${new Date(s.updated).toLocaleString('sv').slice(0, 16)}${s.id === here ? ', open now' : ''}${s.project.short ? `, a short of [${s.project.short.of}]` : ''}`).join('\n') || 'Only the project that is open, and it is empty.');
     }
+    case 'review': return say(await check(a, by));
     case 'catalog': return say(describeCatalog(ed.project));
     case 'create_effect': {
       const d: ShaderDef = { kind: a.kind, id: a.id, name: a.name, description: a.description ?? '', glsl: a.glsl, author: by, params: (a.params ?? []).map((p: any) => ({ ...p, ...(p.type === 'number' ? { min: p.min ?? 0, max: p.max ?? 1, step: 0.01 } : {}) })) };

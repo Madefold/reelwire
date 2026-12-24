@@ -33,9 +33,9 @@ try {
   const call = (name, args = {}) => client.callTool({ name, arguments: args });
   const textOf = r => r.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
 
-  await check('lists all 18 MCP tools', async () => {
+  await check('lists all 19 MCP tools', async () => {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 18, `expected 18 tools, got ${tools.map(t => t.name).join(', ')}`);
+    assert.equal(tools.length, 19, `expected 19 tools, got ${tools.map(t => t.name).join(', ')}`);
   });
 
   await check('open_editor confirms connected tab', async () => {
@@ -230,6 +230,15 @@ try {
     const mixed = await call('edit', { label: 'x', ops: [{ op: 'matchVolume' }, { op: 'split', at: 2 }] }); assert.ok(mixed.isError); assert.match(textOf(mixed), /in a call of its own/);
     const done = textOf(await call('edit', { label: 'Same loudness', ops: [{ op: 'matchVolume' }] })), volume = id => Number(done.match(new RegExp(`\\b${id} ([\\d.]+)`))?.[1]); assert.ok(volume('T') < 1 && volume('S') > 3, done); assert.ok(Number.isNaN(volume('P')), 'music that steps back stays as it is');
     const p = textOf(await call('get_project')); assert.match(p, /\[P\].*duck=12/); assert.match(textOf(await call('edit', { label: 'x', ops: [{ op: 'matchVolume' }] })), /equally loud already/); const gone = await call('edit', { label: 'x', ops: [{ op: 'matchVolume', clips: ['nope'] }] }); assert.ok(gone.isError); assert.match(textOf(gone), /nope/);
+  });
+
+  await check('review finds what is easily missed and repairs it as one step', async () => {
+    const quiet = (await opened()).id; await call('projects', { action: 'new', name: 'Rough cut' }); const id = /\[(m_\w+)\]/.exec(textOf(await call('import_media', { paths: [join(MEDIA, 'talk.mp4')] })))[1];
+    await call('edit', { label: 'Rough cut', ops: [{ op: 'setProject', width: 1080, height: 1920 }, { op: 'addClip', id: 'A', media: id, duration: 8, volume: 0.05 }, { op: 'addClip', id: 'B', media: id, in: 10, duration: 6, at: 10, volume: 0.05 }, { op: 'addClip', id: 'T', type: 'text', at: 1, duration: 3, y: 0.42, text: { content: 'Down here' } }] });
+    const first = textOf(await call('review')); assert.match(first, /^empty: Nothing to see for 2 s\. At 8s\. fix would close the gap\.$/m); assert.match(first, /^bars: 2 clips leave empty bars\. At 0\.6s \[A\], 10\.6s \[B\]\./m); assert.match(first, /^covered: .*\[T\]/m); assert.match(first, /^quiet: The voice is too quiet/m);
+    const some = textOf(await call('review', { fix: ['empty'] })); assert.match(some, /^Done: close the gap\.\n/); assert.doesNotMatch(some, /^empty/m); assert.match(some, /^bars/m); assert.match(textOf(await call('history', { action: 'list' })), /^1\. Close the gap \(/);
+    assert.match(textOf(await call('review', { fix: ['all'] })), /^Done: fill the frame, move text clear of the buttons, match volume\. The sides are cut off now, so call follow_faces if somebody talks\.\nNothing is wrong\.$/); assert.match(textOf(await call('review', { fix: ['all'] })), /^There was nothing to repair\.\nNothing is wrong\.$/);
+    const p = textOf(await call('get_project')); assert.match(p, /\[B\] 8-14s/); assert.ok(!(await call('review', { project: quiet })).isError); await refused('review', { project: quiet, fix: ['all'] }, /Open "Loudness" with projects first/);
   });
 
   await check('zero browser console/page errors during MCP session', async () => {
