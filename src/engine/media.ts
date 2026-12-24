@@ -1,4 +1,5 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from 'mediabunny';
+import { frameOn, movingFrames } from '../core/moving.ts';
 
 export interface Opened { video: InputVideoTrack | null; audio: InputAudioTrack | null; input: Input }
 /** A small copy of a frame that was passed on the way to another one, for dragging the playhead. */
@@ -11,6 +12,7 @@ export class MediaPool {
   files = new Map<string, Blob>();
   private opened = new Map<string, Promise<Opened>>();
   private images = new Map<string, Promise<ImageBitmap>>();
+  private moving = new Map<string, Promise<MovingPicture | null>>();
   /** Pictures passed on the way, and pictures of the whole video made once in the background. Together about 80 MB at most. */
   private smalls = new Map<string, Small[]>();
   private glances = new Map<string, Small[]>();
@@ -23,6 +25,7 @@ export class MediaPool {
     this.files.delete(id);
     this.opened.get(id)?.then(o => o.input.dispose()).catch(() => {}); this.opened.delete(id);
     this.images.get(id)?.then(b => b.close()).catch(() => {}); this.images.delete(id);
+    this.moving.get(id)?.then(m => m?.close()).catch(() => {}); this.moving.delete(id);
     for (const m of [this.smalls, this.glances]) { m.get(id)?.forEach(s => s.image.close()); m.delete(id); }
   }
   small(id: string, t: number, within: number): Small | null { let best: Small | null = null; for (const m of [this.smalls, this.glances]) for (const s of m.get(id) ?? []) if (Math.abs(s.t - t) <= within && (!best || Math.abs(s.t - t) < Math.abs(best.t - t))) best = s; return best; }
@@ -51,11 +54,43 @@ export class MediaPool {
     if (!b) { const f = this.files.get(id); if (!f) return Promise.reject(new Error('The image file is missing')); b = readPicture(f); this.images.set(id, b); b.catch(() => this.images.delete(id)); }
     return b;
   }
+  /** Null when the picture stands still, or when this browser can only show how it starts. */
+  movie(id: string): Promise<MovingPicture | null> {
+    let m = this.moving.get(id);
+    if (!m) { const f = this.files.get(id); if (!f) return Promise.reject(new Error('The image file is missing')); m = readMoving(f).catch(() => null); this.moving.set(id, m); }
+    return m;
+  }
 }
 /** Graphics cards refuse very large pictures, and a photo of 50 megapixels fills 200 MB. No video needs that much. */
 export async function readPicture(f: Blob): Promise<ImageBitmap> {
   const b = await createImageBitmap(f), k = LARGEST_PICTURE / Math.max(b.width, b.height); if (k >= 1) return b;
   try { return await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high' }); } finally { b.close(); }
+}
+/** A GIF, WebP or PNG that moves. The frame that is on stays decoded, because a video shows it several times. */
+export class MovingPicture {
+  private on: { n: number; image: VideoFrame } | null = null;
+  private chain: Promise<unknown> = Promise.resolve();
+  private decoder: ImageDecoder;
+  private times: number[];
+  constructor(decoder: ImageDecoder, times: number[]) { this.decoder = decoder; this.times = times; }
+  /** Seconds until it starts again. */
+  get round() { return this.times.reduce((a, b) => a + b, 0); }
+  /** The frame at `t` seconds. Close it after use. */
+  at(t: number): Promise<{ image: VideoFrame; n: number }> {
+    const n = frameOn(this.times, t), r = this.chain.then(async () => {
+      if (this.on?.n !== n) { const { image } = await this.decoder.decode({ frameIndex: n }); this.on?.image.close(); this.on = { n, image }; }
+      return { image: this.on.image.clone(), n };
+    }); this.chain = r.catch(() => {}); return r;
+  }
+  close() { this.chain = this.chain.then(() => { this.on?.image.close(); this.on = null; this.decoder.close(); }).catch(() => {}); }
+}
+export async function readMoving(f: Blob): Promise<MovingPicture | null> {
+  // The first bytes tell photos from the kinds that can move, so a large photo is not read twice.
+  if (typeof ImageDecoder === 'undefined' || !/^(GIF8|RIFF|.PNG)/s.test(await f.slice(0, 4).text())) return null;
+  const data = await f.arrayBuffer(), m = movingFrames(new Uint8Array(data)); if (!m || !(await ImageDecoder.isTypeSupported(m.type))) return null;
+  const d = new ImageDecoder({ data, type: m.type, preferAnimation: true });
+  try { await Promise.all([d.tracks.ready, d.completed]); const n = d.tracks.selectedTrack?.frameCount ?? 0; if (n > 1) return new MovingPicture(d, m.times.slice(0, n)); } catch { /* shown as it starts */ }
+  d.close(); return null;
 }
 /** Browsers cannot read these themselves. Each reader is fetched the first time a file needs it. */
 const extra: Record<string, () => Promise<unknown>> = { prores: async () => (await import('@mediabunny/prores')).registerProresDecoder(), ac3: async () => (await import('@mediabunny/ac3')).registerAc3Decoder() }, added = new Map<string, Promise<unknown>>();

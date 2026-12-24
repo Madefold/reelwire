@@ -6,7 +6,7 @@ export interface Media {
   id: string;
   name: string;
   kind: MediaKind;
-  /** Seconds. Images have 0. */
+  /** Seconds. Images have 0, unless they move: then it is how long one round takes. */
   duration: number;
   width?: number;
   height?: number;

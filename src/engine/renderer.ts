@@ -30,7 +30,9 @@ export class Renderer {
           const quarter = s.rotation % 180 !== 0;
           sources.set(c.id, { image: f, w: s.displayWidth || (quarter ? f.displayHeight : f.displayWidth), h: s.displayHeight || (quarter ? f.displayWidth : f.displayHeight), rotation: s.rotation, key: `${c.mediaId}@${s.timestamp}`, kind: 'video' });
         } else if (c.type === 'image') {
-          const b = await this.pool.image(c.mediaId!), m = p.media.find(x => x.id === c.mediaId); sources.set(c.id, { image: b, w: m?.width ?? b.width, h: m?.height ?? b.height, key: c.mediaId!, kind: 'image' });
+          const m = p.media.find(x => x.id === c.mediaId), moving = m?.duration ? await this.pool.movie(c.mediaId!) : null;
+          if (moving) { const { image, n } = await moving.at(L.sourceTime); open.push(image); sources.set(c.id, { image, w: m!.width ?? image.displayWidth, h: m!.height ?? image.displayHeight, key: `${c.mediaId}#${n}`, kind: 'image' }); return; }
+          const b = await this.pool.image(c.mediaId!); sources.set(c.id, { image: b, w: m?.width ?? b.width, h: m?.height ?? b.height, key: c.mediaId!, kind: 'image' });
         } else if (c.type === 'text') {
           const biggest = Math.max(1, c.scale, ...(c.keyframes.scale?.map(k => k.v) ?? [])), r = rasterText(c, L.t, L.reveal, W, H, Math.min(3, biggest));
           sources.set(c.id, { image: r.canvas, w: r.w, h: r.h, key: r.key, kind: 'canvas' });
@@ -43,12 +45,14 @@ export class Renderer {
     return { exact, drawn };
   }
 
-  /** Starts decoders for clips that are about to appear, so cuts do not stutter. */
+  /** Gets clips ready that are about to appear, so cuts do not stutter. */
   prime(p: Project, frame: number, ahead: number) {
     for (const t of p.tracks) if (t.kind === 'visual' && !t.hidden) t.clips.forEach((c, i) => {
-      if (c.type !== 'video') return;
+      if (c.type !== 'video' && c.type !== 'image') return;
       const w = transitionWindow(p, t.clips[i - 1], c), a = w ? w[0] : c.start;
-      if (a > frame && a <= frame + ahead && clipEnd(c) > frame) { const known = this.readers.has(c.id), r = this.reader(c); if (!known) void r.at(evaluateLayer(p, c, a).sourceTime).catch(() => {}); }
+      if (a <= frame || a > frame + ahead || clipEnd(c) <= frame) return;
+      if (c.type === 'image') void (p.media.find(m => m.id === c.mediaId)?.duration ? this.pool.movie(c.mediaId!) : this.pool.image(c.mediaId!)).catch(() => {});
+      else { const known = this.readers.has(c.id), r = this.reader(c); if (!known) void r.at(evaluateLayer(p, c, a).sourceTime).catch(() => {}); }
     });
   }
   reset() { for (const r of this.readers.values()) r.close(); this.readers.clear(); }

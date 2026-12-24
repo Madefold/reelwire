@@ -20,6 +20,9 @@ const FILES = {
   'rot90.mp4': async f => { const flat = f + '.flat.mp4'; await ff([...lavfi('testsrc2=size=1280x720:rate=30:duration=5'), ...lavfi('sine=frequency=500:duration=5'), ...h264, ...aac, flat]); await ff(['-display_rotation:v:0', '90', '-i', flat, '-c', 'copy', f]); rmSync(flat); },
   'logo.png': f => ff([...lavfi('color=c=orange:s=512x512:d=1,format=rgba'), '-vf', "geq=r='255*X/W':g='140':b='255*Y/H':a='if(lt(hypot(X-W/2,Y-H/2),W*0.45),255,0)'", '-frames:v', '1', f]),
   'wide.png': f => ff([...lavfi('gradients=s=9000x5000:c0=navy:c1=orange:x0=0:y0=0:x1=9000:y1=5000:d=1'), '-frames:v', '1', f]),
+  // Red, green and blue for half a second each. The second one can be seen through.
+  'signal.gif': f => ff([...['red', 'lime', 'blue'].flatMap(c => lavfi(`color=${c}:s=160x90:r=10:d=0.5`)), '-filter_complex', '[0][1][2]concat=n=3', f]),
+  'glass.png': f => ff([...['red', 'lime', 'blue'].flatMap(c => lavfi(`color=${c}@0.5:s=160x90:r=10:d=0.5,format=rgba`)), '-filter_complex', '[0][1][2]concat=n=3', '-plays', '0', '-f', 'apng', f]),
   'tone441.mp3': f => ff([...lavfi('sine=frequency=440:duration=6:sample_rate=44100'), '-ac', '2', '-b:a', '128k', f]),
   'right.wav': f => ff([...lavfi("aevalsrc='0|0.5*sin(2*PI*330*t)':d=3:s=48000"), f]),
   'beat.wav': f => ff([...lavfi("aevalsrc='0.8*sin(2*PI*(60+90*exp(-40*mod(t,0.5)))*t)*exp(-14*mod(t,0.5))|0.8*sin(2*PI*(60+90*exp(-40*mod(t,0.5)))*t)*exp(-14*mod(t,0.5))':d=12:s=48000"), f]),

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usualLength } from '../../core/moving.ts';
 import type { Op } from '../../core/ops.ts';
 import { talk } from '../../core/sound.ts';
 import { clipEnd, findClip, newId, projectFrames, type Track } from '../../core/types.ts';
@@ -149,7 +150,7 @@ export function Timeline() {
   // --- drops from the library and from the desktop ---
   const over = (ev: React.DragEvent) => {
     const item = dragging.item, files = ev.dataTransfer.types.includes('Files'); if (!item && !files) return; ev.preventDefault(); ev.stopPropagation(); ev.dataTransfer.dropEffect = 'copy'; if (item?.kind === 'effect' || item?.kind === 'transition') return;
-    const m = item?.kind === 'media' ? p.media.find(x => x.id === item.id) : undefined, kind: Track['kind'] = m?.kind === 'audio' ? 'audio' : 'visual', len = Math.round((m?.duration || (item ? 4 : 5)) * fps), [at, l] = snap(frameAt(ev.clientX), len, [], ev.altKey), t = rowAt(ev.clientY);
+    const m = item?.kind === 'media' ? p.media.find(x => x.id === item.id) : undefined, kind: Track['kind'] = m?.kind === 'audio' ? 'audio' : 'visual', len = Math.round((m ? usualLength(m) : item ? 4 : 5) * fps), [at, l] = snap(frameAt(ev.clientX), len, [], ev.altKey), t = rowAt(ev.clientY);
     setLine(l); setGhost(t && t !== 'above' && t.kind === kind ? { track: t.id, kind, at, len, edge: landing(t, at, len, []), line: l } : { track: null, kind, at, len, edge: null, line: l });
   };
   const drop = (ev: React.DragEvent) => {

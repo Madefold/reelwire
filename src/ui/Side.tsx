@@ -29,15 +29,15 @@ export function Side() {
 function Adjust() {
   const e = useEd(), clips = e.selection.map(id => findClip(e.project, id)?.clip).filter((c): c is Clip => !!c);
   if (!clips.length) return <ProjectSettings />;
-  const c = clips[0], ids = clips.map(x => x.id), all = (f: (x: Clip) => boolean) => clips.every(f), timed = all(x => x.type === 'video' || x.type === 'audio'), seen = all(x => x.type !== 'audio');
+  const c = clips[0], ids = clips.map(x => x.id), all = (f: (x: Clip) => boolean) => clips.every(f), timed = all(x => x.type === 'video' || x.type === 'audio'), moves = timed || all(x => x.type === 'image' && !!e.project.media.find(m => m.id === x.mediaId)?.duration), seen = all(x => x.type !== 'audio');
   return (
     <div className="adjust" key={ids.join()}>
       <p className="who">{clips.length > 1 ? `${clips.length} clips` : c.name}<span>{((clips.length > 1 ? clips.reduce((s, x) => s + x.duration, 0) : c.duration) / e.project.fps).toFixed(2)} s</span></p>
       {all(x => x.type === 'text') && <TextEdit clips={clips} ids={ids} />}
       {all(x => x.type === 'generator') && <Section title="Background"><Select label="Kind" value={c.generator!.type} options={listShaders(e.project, 'generator').map(d => ({ id: d.id, name: d.name }))} onChange={v => setAll(ids, { generator: { type: v } }, 'Change background')} /><Params defs={findShader(e.project, 'generator', c.generator!.type)?.params ?? []} values={c.generator!.params} draft={v => draftAll(ids, { generator: { params: v } }, 'Adjust background')} /></Section>}
-      {timed && <Section>
+      {moves && <Section>
         <Slider label="Speed" value={c.speed} min={0.25} max={4} step={0.05} unit="x" reset={1} onDraft={v => draftAll(ids, { speed: v }, 'Change speed')} onCommit={commit} />
-        {c.speed !== 1 && <Switch label="Keep pitch" title="Off makes voices higher when faster and deeper when slower" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} />}
+        {timed && c.speed !== 1 && <Switch label="Keep pitch" title="Off makes voices higher when faster and deeper when slower" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} />}
       </Section>}
       {timed && (c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <Sound c={c} ids={ids} />}
       {seen && c.type !== 'adjustment' && <Section title="Position">

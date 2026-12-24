@@ -261,7 +261,6 @@ On a faster laptop than in section 2 (16 threads, 15 GB of memory), in Chrome wi
 
 - Safari has not been tested. Firefox passes the same browser checks, but it has nothing to record with.
 - No npm package.
-- Animated GIFs are placed as still pictures.
 - Fonts of one's own.
 
 ### Next

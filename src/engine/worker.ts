@@ -8,7 +8,7 @@ import { remover } from './clean/cleaner.ts';
 import { cannotPlay, withoutSound } from './codecs.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
 import { measure, type Measured } from './measure.ts';
-import { AudioReader, GLANCE, MediaPool, openFile, type Small } from './media.ts';
+import { AudioReader, GLANCE, MediaPool, openFile, readMoving, type Small } from './media.ts';
 import { Mixer, cleaned } from './mixer.ts';
 import { Renderer } from './renderer.ts';
 import { fontArrived, privateName, rasterText } from './text.ts';
@@ -128,7 +128,7 @@ const api = {
   async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'> & { note?: string }> {
     if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|hei[cf])$/i.test(name)) {
       let b: ImageBitmap; try { b = await createImageBitmap(f); } catch { throw new Error(/\.hei[cf]$/i.test(name) || /hei[cf]/.test(f.type) ? `"${name}" is an iPhone photo in a format this browser cannot read. Save it as JPG first.` : `"${name}" is a damaged picture, or a kind this browser cannot read. Save it as PNG or JPG first.`); }
-      const r = { name, kind: 'image' as const, duration: 0, width: b.width, height: b.height }; b.close(); return r;
+      const moving = await readMoving(f).catch(() => null), r = { name, kind: 'image' as const, duration: moving?.round ?? 0, width: b.width, height: b.height }; moving?.close(); b.close(); return r;
     }
     let o; try { o = await openFile(f); } catch { throw new Error(`"${name}" is not a video, sound or picture this browser can read`); }
     const { video, audio, input } = o;

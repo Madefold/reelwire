@@ -2,6 +2,7 @@ import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
 import { LOW, WIDE } from './cover.ts';
 import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
+import { usualLength } from './moving.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader, type TextStyle } from './registry.ts';
 import { copyClip, halves, isCaption, slice, squeeze, titleOf, wordsOf } from './slice.ts';
 import {
@@ -180,7 +181,7 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   }
   if (s.keepPitch !== undefined) { if (s.keepPitch) delete c.keepPitch; else c.keepPitch = false; }
   if (s.speed !== undefined && s.speed !== c.speed) {
-    if (c.type !== 'video' && c.type !== 'audio') fail('Only video and audio clips have a speed');
+    if (c.type !== 'video' && c.type !== 'audio' && !(c.type === 'image' && p.media.find(m => m.id === c.mediaId)?.duration)) fail('Only video, sound and pictures that move have a speed');
     const span = c.duration * c.speed;
     c.speed = num(s.speed, 'speed', 0.1, 16);
     c.duration = Math.max(1, Math.round(span / c.speed));
@@ -248,7 +249,7 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       clip.speed = num(speed, 'speed', 0.1, 16);
       const max = sourceFrames(p, clip);
       if (max !== Infinity && from >= media!.duration) fail(`in (${from}s) is past the end of "${media!.name}" (${media!.duration}s)`);
-      const wanted = o.duration ?? (o.out !== undefined ? (num(o.out, 'out', 0) - from) / speed : max === Infinity ? 4 : max / p.fps);
+      const wanted = o.duration ?? (o.out !== undefined ? (num(o.out, 'out', 0) - from) / speed : max === Infinity ? (media ? usualLength(media) : 4) : max / p.fps);
       if (wanted <= 0) fail('The clip would have no length');
       clip.duration = Math.min(max, Math.max(1, fr(p, num(wanted, 'duration', 0))));
       const overlay = type === 'text' || type === 'adjustment';
