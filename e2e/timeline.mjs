@@ -82,6 +82,14 @@ await test('exports GIF, MP3, WAV, WebM and a still picture', async () => {
   await form('webm'); d = await save(go, 'a.webm'); r.webm = d.bytes; assert.match(probe(d.out, '-show_entries', 'stream=codec_name').replace(/\s+/g, ' '), /vp9 opus|vp8 opus|av1 opus/);
   await form('png'); d = await save(go, 'a.png'); r.png = d.bytes; assert.equal(probe(d.out, '-show_entries', 'stream=width,height'), '1280,720'); for (const n of ['gif', 'mp3', 'wav', 'webm']) assert.equal(execFileSync('ffmpeg', ['-v', 'error', '-i', join(x.dir, `a.${n}`), '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString(), ''); return r;
 });
+await test('a window that is higher than the screen can be scrolled by its bar, and closed from anywhere', async () => {
+  try {
+    await p.setViewportSize({ width: 1000, height: 480 }); await p.evaluate(() => ed.set({ dialog: 'help' })); const d = p.locator('dialog[open]'), close = d.getByRole('button', { name: 'Close', exact: true });
+    const bar = await d.evaluate(n => { const s = [n, ...n.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)), b = s.getBoundingClientRect(); return { wide: s.offsetWidth - s.clientWidth, x: b.right - 4, y: b.bottom - 30 }; }); assert.ok(bar.wide > 5, 'this browser has scrollbars');
+    await p.mouse.move(bar.x, bar.y); await p.mouse.down(); await wait(100); await p.mouse.up(); await wait(100); assert.ok(await d.isVisible(), 'a press on the scrollbar leaves it open'); await p.getByRole('link', { name: 'Licences' }).scrollIntoViewIfNeeded(); const c = await close.boundingBox(); assert.ok(c.y > 0 && c.y < 80, `the way out stays in view, it is at ${c.y}`);
+    await p.mouse.click(20, 300); await wait(100); assert.equal(await d.count(), 0, 'a press beside it closes it');
+  } finally { await p.evaluate(() => ed.set({ dialog: null })); await p.setViewportSize({ width: 1440, height: 900 }); }
+});
 await test('an export goes on when its window is closed, and says when it is done', async () => {
   await fresh(); await form('mp4'); const d = p.waitForEvent('download', { timeout: 60000 }); await go(); await p.getByRole('button', { name: 'Cancel export' }).waitFor(); await press('Escape'); const warned = await p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); assert.ok(warned, 'leaving asks first'); await d; await p.getByRole('button', { name: 'Watch' }).click(); await p.locator('.exported video').waitFor(); if (SHOT) await p.screenshot({ path: join(SHOT, 'exported.png') }); await p.getByRole('button', { name: 'Export again' }).click(); await p.locator('dialog .btn.primary').waitFor(); await press('Escape');
   assert.ok(!(await p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })), 'no question when nothing is running');

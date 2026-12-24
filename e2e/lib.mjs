@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 
 /** Chrome draws with the picture chip of this computer. Where there is none, as on GitHub, REELWIRE_TEST_GPU=none lets the processor do it. */
 const DRAW = ['--ignore-gpu-blocklist', ...(process.env.REELWIRE_TEST_GPU === 'none' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : [])])];
-/** A real Chrome without a window, with its own profile in `dir`. */
-export async function chrome(dir, { args = [], ...o } = {}) { const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright-core'); return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o }); }
+/** A real Chrome without a window, with its own profile in `dir`. It has scrollbars, as most computers do. */
+export async function chrome(dir, { args = [], ...o } = {}) { const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright-core'); return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu', '--hide-scrollbars'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o }); }
 
 /**
  * Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile.
