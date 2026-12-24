@@ -11,7 +11,7 @@ const SIZES = [{ id: '16:9', note: 'Wide, for YouTube', w: 1920, h: 1080 }, { id
 
 export function Stage() {
   const e = useEd(), p = e.project, wrap = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null), holder = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [cover, setCover] = useState(() => localStorage.getItem('reelwire.cover') === '1');
-  const empty = !projectFrames(p) && !p.media.length;
+  const empty = !projectFrames(p) && !p.media.some(m => m.kind !== 'font');
 
   useEffect(() => {
     // The canvas is handed to the worker once and lives as long as the page.

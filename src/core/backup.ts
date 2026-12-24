@@ -1,4 +1,5 @@
 import { EASES, checkShader } from './checks.ts';
+import { fontsOf } from './fonts.ts';
 import type { Project } from './types.ts';
 
 /** A project and all of its files in one archive, for another computer or for safe keeping. */
@@ -26,7 +27,7 @@ const shape = (of: Record<string, Check>): Check => (v, at) => { if (!v || typeo
 const param: Check = (v, at) => void (['string', 'boolean'].includes(typeof v) || number()(v, at)), params = table(param), words = list(shape({ text, start: number(), end: number() })), effect = shape({ type: text, duration: number(0) }), second = number(0);
 const PROJECT = shape({
   version: one(1), id: text, name: text, width: whole(2), height: whole(2), fps: number(1, 240), background: text, short: maybe(shape({ of: text, key: text })),
-  media: list(shape({ id: text, name: text, kind: one('video', 'audio', 'image'), duration: second, width: maybe(second), height: maybe(second), fps: maybe(second), hasAudio: maybe(flag), stored: none(text), words: maybe(words), heard: maybe(list(list(second))), language: maybe(text) })),
+  media: list(shape({ id: text, name: text, kind: one('video', 'audio', 'image', 'font'), duration: second, width: maybe(second), height: maybe(second), fps: maybe(second), hasAudio: maybe(flag), family: maybe(text), weights: maybe(list(number(1, 1000))), stored: none(text), words: maybe(words), heard: maybe(list(list(second))), language: maybe(text) })),
   tracks: list(shape({ id: text, kind: one('visual', 'audio'), name: text, muted: flag, hidden: flag, clips: list(shape({
     id: text, type: one('video', 'audio', 'image', 'text', 'generator', 'adjustment'), name: text, mediaId: maybe(text), start: whole(0), duration: whole(1), in: second, speed: number(0.05, 32), keepPitch: maybe(one(false)), volume: number(0, 16), duck: maybe(number(0, 40)), clean: maybe(number(0, 1)), fadeIn: second, fadeOut: second,
     x: number(), y: number(), scale: number(0), rotation: number(), opacity: number(0, 1), fit: one('contain', 'cover', 'blur', 'none'), blend: one('normal', 'add', 'multiply', 'screen'), words: maybe(words), generator: maybe(shape({ type: text, params })), effects: list(shape({ id: text, type: text, enabled: flag, params })), animIn: maybe(effect), animOut: maybe(effect),
@@ -41,6 +42,7 @@ export function unpack(json: string): Backup {
   let b: Partial<Backup> & { version?: number }; try { b = JSON.parse(json); } catch { return wrong('its contents'); } if (b?.format !== 'reelwire') wrong('its contents');
   if (Number(b.version) > 1) throw new Error('This backup was made by a newer Reelwire. Update Reelwire to open it.');
   shape({ version: one(1), files: table(text), project: PROJECT })(b, ''); const p = b.project!, clips = p.tracks.flatMap(t => t.clips), ids = [...p.tracks, ...clips].map(x => x.id), media = new Set(p.media.map(m => m.id));
+  const fonts = fontsOf(p); if (fonts.some(f => !f) || new Set(fonts).size !== fonts.length) wrong('its fonts');
   if (p.tracks[0]?.kind !== 'visual' || new Set(ids).size !== ids.length || media.size !== p.media.length) wrong('its tracks');
   for (const t of p.tracks) t.clips.forEach((c, i) => { const last = t.clips[i - 1]; if ((last && c.start < last.start + last.duration) || (['video', 'audio', 'image'].includes(c.type) ? !media.has(c.mediaId!) : c.type === 'text' ? !c.text : c.type === 'generator' && !c.generator)) wrong(`the clip "${c.name}"`); });
   return b as Backup;

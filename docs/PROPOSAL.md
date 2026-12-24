@@ -236,7 +236,7 @@ Both testers were AI agents given a to-do list and a screen, not the code. The f
 |---|---|---|
 | Editing by text | The words belong to the media file, not to the clips. The script is worked out from the timeline each time | Cuts, copies and undo need no second set of rules, and a file is never listened to twice |
 | Speech | Whisper in three sizes: 80 MB for English, 250 MB for other languages, 135 MB for Hinglish. The language is found from the sound first | Small models write other languages badly, and everything was written down as English before |
-| Captions | Lines break where a thought ends, and are drawn by the same code as titles, in nine font families with every alphabet they have | Right-to-left and Indian scripts come out as they are written |
+| Captions | Lines break where a thought ends, and are drawn by the same code as titles, in nine font families with every alphabet they have, or in a font of one's own, which is kept and backed up like any other file | Right-to-left and Indian scripts come out as they are written |
 | Following faces | YuNet, 230 KB, part of the app. Whoever moves the mouth is the one who talks | Works offline, and needs no second model |
 | Shorts | Parts are chosen by rules: whole sentences, a clear beginning, 15 to 60 s. Each becomes a project of its own | The long video stays as it is, and every short can still be edited |
 | Recorder | Written in pieces to the browser's own file system as MKV, which stays readable when it is cut off | A crash costs about a second, not the recording |
@@ -261,7 +261,6 @@ On a faster laptop than in section 2 (16 threads, 15 GB of memory), in Chrome wi
 
 - Safari has not been tested. Firefox passes the same browser checks, but it has nothing to record with.
 - No npm package.
-- Fonts of one's own.
 
 ### Next
 

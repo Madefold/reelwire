@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { start } from './lib.mjs';
@@ -67,6 +67,12 @@ try {
     assert.ok(!r.isError, textOf(r));
     assert.match(textOf(r), /logo\.png/);
     assert.match(textOf(r), /tone441\.mp3/);
+  });
+
+  await check('a font file can be imported and used in a text', async () => {
+    const r = await call('import_media', { paths: [resolve('node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2')] }); assert.ok(!r.isError, textOf(r)); assert.match(textOf(r), /font:"anton latin 400 normal"/); assert.match(textOf(await call('catalog')), /FONTS: .*, anton latin 400 normal/);
+    const write = font => call('edit', { label: 'Own font', ops: [{ op: 'addClip', type: 'text', text: { content: 'In our own font', font }, at: 0 }] }), bad = await write('Anton Latin'); assert.equal(bad.isError, true); assert.match(textOf(bad), /anton latin 400 normal/);
+    const good = await write('anton latin 400 normal'); assert.ok(!good.isError, textOf(good)); assert.ok(!(await call('history', { action: 'undo' })).isError);
   });
 
   await check('edit creates timeline atomically and rejects invalid batches without mutating', async () => {

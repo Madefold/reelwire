@@ -1,4 +1,5 @@
 import { evaluateLayer } from '../../core/evaluate.ts';
+import { uses } from '../../core/fonts.ts';
 import type { Op } from '../../core/ops.ts';
 import { clipEnd, findClip, newFileId, newId, type Clip, type Media, type ShaderDef } from '../../core/types.ts';
 import { chooseFiles } from '../actions.ts';
@@ -14,8 +15,8 @@ export const inHand = () => held;
 
 function hold(): Held | null {
   const p = ed.project, clips = ed.selection.flatMap(id => { const f = findClip(p, id); return f ? [{ clip: f.clip, track: f.track.id }] : []; }); if (!clips.length) return null;
-  const files = new Set(clips.map(c => c.clip.mediaId)), looks = new Set(clips.flatMap(({ clip: c }) => [...c.effects.map(e => `effect ${e.type}`), `transition ${c.transition?.type}`, `generator ${c.generator?.type}`]));
-  return { fps: p.fps, clips, media: p.media.filter(m => files.has(m.id)), extensions: p.extensions.filter(x => looks.has(`${x.kind} ${x.id}`)) };
+  const looks = new Set(clips.flatMap(({ clip: c }) => [...c.effects.map(e => `effect ${e.type}`), `transition ${c.transition?.type}`, `generator ${c.generator?.type}`]));
+  return { fps: p.fps, clips, media: p.media.filter(m => clips.some(({ clip: c }) => uses(c, m))), extensions: p.extensions.filter(x => looks.has(`${x.kind} ${x.id}`)) };
 }
 const words = (h: Held) => h.clips.map(({ clip: c }) => c.text?.content ?? c.name).join('\n');
 /** Goes through the browser's clipboard, so clips can be pasted in another tab, and whatever was copied last is what gets pasted. */
@@ -28,16 +29,21 @@ export function clipsIn(e: ClipboardEvent): Held | null { const d = e.clipboardD
 /** From a menu. The browser only lets a page write to the clipboard while it handles a copy, so one is asked for. */
 export function copy(cut = false) { held = hold(); const before = ed.history.project; document.execCommand(cut ? 'cut' : 'copy'); if (cut && held && ed.history.project === before) ed.remove(false, 'Cut'); }
 
+/** Brings the files, fonts and effects along that this project does not have yet. Null when that is not possible any more. */
+async function along({ media, extensions }: Pick<Held, 'media' | 'extensions'>): Promise<Op[] | null> {
+  const here = ed.history, ops: Op[] = [];
+  for (const m of media) if (!ed.project.media.some(x => x.id === m.id || (m.family && x.family === m.family))) { const f = await readMedia(m.id); if (ed.history !== here) return null; if (!f) { ed.toast(`"${m.name}" is no longer in this browser, so its clips cannot be pasted.`, true); return null; } ed.give(m, f); ops.push({ op: 'addMedia', media: m }); }
+  for (const d of extensions) if (!ed.project.extensions.some(x => x.kind === d.kind && x.id === d.id)) ops.push({ op: 'defineShader', def: d }); return ops;
+}
 export async function paste(from: Held | null = held) {
-  if (!from) return; const here = ed.history, ops: Op[] = [], n = from.clips.length;
-  for (const m of from.media) if (!ed.project.media.some(x => x.id === m.id)) { const f = await readMedia(m.id); if (ed.history !== here) return; if (!f) return ed.toast(`"${m.name}" is no longer in this browser, so its clips cannot be pasted.`, true); ed.give(m, f); ops.push({ op: 'addMedia', media: m }); }
-  for (const d of from.extensions) if (!ed.project.extensions.some(x => x.kind === d.kind && x.id === d.id)) ops.push({ op: 'defineShader', def: d });
+  if (!from) return; const n = from.clips.length, ops = await along(from); if (!ops) return;
   const made = ed.do([...ops, ...ed.step([{ op: 'pasteClips', clips: from.clips, at: ed.time(), fps: from.fps }])], n > 1 ? `Paste ${n} clips` : 'Paste'); if (made) ed.select(made.at(-1)!);
 }
 /** Everything about how a clip looks, but not what it shows or when. */
-export function pasteLook() {
-  const from = held?.clips[0]?.clip, to = ed.selection.flatMap(id => findClip(ed.project, id)?.clip ?? []).filter(c => c.type !== 'audio'); if (!from || from.type === 'audio' || !to.length) return;
-  const { x, y, scale, rotation, opacity, fit, blend } = from, ops: Op[] = [{ op: 'updateClips', clips: to.map(c => c.id), set: { x, y, scale, rotation, opacity, fit, blend, animIn: from.animIn ?? null, animOut: from.animOut ?? null } }], words = to.filter(c => c.type === 'text').map(c => c.id);
+export async function pasteLook() {
+  const all = held, from = all?.clips[0]?.clip, to = ed.selection.flatMap(id => findClip(ed.project, id)?.clip ?? []).filter(c => c.type !== 'audio'); if (!all || !from || from.type === 'audio' || !to.length) return;
+  const words = to.filter(c => c.type === 'text').map(c => c.id), ops = await along({ media: words.length ? all.media.filter(m => m.kind === 'font' && uses(from, m)) : [], extensions: all.extensions }); if (!ops) return;
+  const { x, y, scale, rotation, opacity, fit, blend } = from; ops.push({ op: 'updateClips', clips: to.map(c => c.id), set: { x, y, scale, rotation, opacity, fit, blend, animIn: from.animIn ?? null, animOut: from.animOut ?? null } });
   if (from.text && words.length) { const { content: _, ...style } = from.text; ops.push({ op: 'updateClips', clips: words, set: { text: style } }); }
   for (const c of to) { for (const e of c.effects) ops.push({ op: 'removeEffect', clip: c.id, effect: e.id }); for (const e of from.effects) ops.push({ op: 'addEffect', clips: [c.id], type: e.type, params: e.params, enabled: e.enabled }); }
   ed.do(ops, 'Paste look');

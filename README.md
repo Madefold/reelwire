@@ -14,7 +14,7 @@ No AI service is built in. Small models on your own device write down speech, fi
 - **Turn wide into tall.** The picture follows whoever talks. A button shows what TikTok, Reels and Shorts cover with their own buttons.
 - **Record** the screen, the camera, both, or only a voice.
 - **Make it sound good.** Equal loudness, less noise, and music that steps back while somebody speaks.
-- **Add titles, effects, transitions and keyframes.** Your own effects are one small shader each.
+- **Add titles, effects, transitions and keyframes.** Your own fonts work too, and your own effects are one small shader each.
 - **Review** what is easily missed before you share the video, and repair it with one press.
 - **Export** MP4, WebM, GIF, MP3, WAV or a still picture.
 - **Keep your projects safe** with backups in one file.

@@ -68,7 +68,7 @@ export async function draw() {
 /** What is being made of this part now, or what was made last the way shorts are made now. */
 export const at = (p: Pick): Job | undefined => [...ed.jobs.values()].findLast(j => j.kind === 'short' && j.about === p.key && !j.seen);
 export const running = () => [...ed.jobs.values()].filter(j => j.kind === 'short' && j.about && j.state === 'running');
-const missing = (q: Project) => q.media.find(m => ed.missing.has(m.id));
+const missing = (q: Project) => q.media.find(m => m.kind !== 'font' && ed.missing.has(m.id));
 
 /** A short as a project of its own. `then` gets it when it is ready. */
 function work(p: Pick, label: string, then: (q: Project, j: Job, signal: AbortSignal) => Promise<string>, inTurn = false, o: Making = making): Job {

@@ -1,4 +1,5 @@
-import { FONTS_LIST, findShader, listShaders } from './registry.ts';
+import { fontsOf } from './fonts.ts';
+import { findShader, listShaders } from './registry.ts';
 import { DEFAULT_TEXT, type Clip, type Ease, type Media, type Param, type ParamValue, type Project, type ShaderDef, type ShaderKind, type TextProps, type Word } from './types.ts';
 import type { Op } from './ops.ts';
 
@@ -47,14 +48,14 @@ export function checkMedia(s: Partial<Media>): Partial<Media> {
   return out;
 }
 
-const TEXT: { [K in keyof TextProps]: (v: unknown, name: string) => unknown } = {
-  content: (v, n) => (typeof v === 'string' ? v : fail(`${n} must be text`)), font: v => (FONTS_LIST.includes(v as string) ? v : fail(`No font "${v}". Available: ${FONTS_LIST.join(', ')}`)),
+const TEXT: { [K in keyof TextProps]: (v: unknown, name: string, p: Project) => unknown } = {
+  content: (v, n) => (typeof v === 'string' ? v : fail(`${n} must be text`)), font: (v, _, p) => (fontsOf(p).includes(v as string) ? v : fail(`No font "${v}". Available: ${fontsOf(p).join(', ')}`)),
   size: (v, n) => num(v, n, 0.5, 100), color, background: (v, n) => v === null || color(v, n), highlight: (v, n) => v === null || color(v, n), strokeColor: color, strokeWidth: (v, n) => num(v, n, 0, 100),
   align: (v, n) => oneOf(v, n, ['left', 'center', 'right']), weight: (v, n) => num(v, n, 100, 900), italic: bool, uppercase: bool, shadow: bool, lineHeight: (v, n) => num(v, n, 0.4, 4), letterSpacing: (v, n) => num(v, n, -0.5, 3), maxWidth: (v, n) => num(v, n, 0.02, 3), spoken: (v, n) => oneOf(v, n, ['color', 'box', 'grow', 'fill', 'appear']),
 };
-export function checkText(t: Partial<TextProps>) {
+export function checkText(p: Project, t: Partial<TextProps>) {
   known(t, Object.keys(DEFAULT_TEXT).join(' '), 'text', 'setting');
-  for (const [k, v] of Object.entries(t)) if (v !== undefined) TEXT[k as keyof TextProps](v, `text.${k}`);
+  for (const [k, v] of Object.entries(t)) if (v !== undefined) TEXT[k as keyof TextProps](v, `text.${k}`, p);
 }
 export function checkWords(list: unknown): Word[] {
   if (!Array.isArray(list)) return fail('words must be a list of {text, start, end}');

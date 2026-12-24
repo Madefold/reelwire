@@ -26,18 +26,18 @@ export function Library() {
 }
 
 function MediaTab() {
-  const e = useEd(), p = e.project, used = new Set(p.tracks.flatMap(t => t.clips.map(c => c.mediaId)));
+  const e = useEd(), p = e.project, used = new Set(p.tracks.flatMap(t => t.clips.flatMap(c => [c.mediaId, c.text?.font])));
   return (
     <>
       <div className="row-btns bring"><button type="button" className="btn" onClick={() => void pickFiles()}><Icon name="plus" />Import files</button><button type="button" className="btn" title="Record your screen, camera or voice  (R)" onClick={() => e.set({ dialog: 'record' })}><Icon name="rec" />Record</button></div>
       {e.importing > 0 && <p className="note" role="status">Reading files</p>}
-      <div className="media-grid">{p.media.map(m => (
-        <div key={m.id} className={`media ${m.kind} ${e.missing.has(m.id) ? 'lost' : ''}`} {...drag({ kind: 'media', id: m.id })} title={`${m.name}\nDrag to the timeline, or click + to add it to the end`}>
-          <div className="thumb">{e.strips.get(m.id)?.length ? <Bitmap image={e.strips.get(m.id)![Math.floor(e.strips.get(m.id)!.length / 3)]} /> : <Icon name={m.kind === 'audio' ? 'wave' : 'media'} size={22} />}{m.duration > 0 && <i>{timecode(Math.max(1, Math.round(m.duration)) * p.fps, p.fps).slice(0, 5)}</i>}{used.has(m.id) && <em title="Used in the timeline"><Icon name="check" size={10} /></em>}</div>
-          <span>{m.name}</span>
-          <div className="over"><IconButton icon="plus" label={`Add ${m.name} to the timeline`} onClick={() => addItem({ kind: 'media', id: m.id })} /><IconButton icon="trash" label={`Remove ${m.name}`} onClick={() => { ed.do([{ op: 'removeMedia', media: m.id }], `Remove ${m.name}`); }} /></div>
-        </div>))}</div>
-      {!p.media.length && <p className="note">Video, sound, pictures and SRT files. Drop them anywhere in this window.</p>}
+      <div className="media-grid">{p.media.map(m => { const font = m.kind === 'font', item: Item = font ? { kind: 'text', font: m.family } : { kind: 'media', id: m.id }; return (
+        <div key={m.id} className={`media ${m.kind} ${e.missing.has(m.id) ? 'lost' : ''}`} {...drag(item)} title={`${m.name}\n${font ? 'Drag to the timeline, or click + to write in it' : 'Drag to the timeline, or click + to add it to the end'}`}>
+          <div className="thumb">{font ? <b style={{ fontFamily: `"${m.family}"` }}>Aa</b> : e.strips.get(m.id)?.length ? <Bitmap image={e.strips.get(m.id)![Math.floor(e.strips.get(m.id)!.length / 3)]} /> : <Icon name={m.kind === 'audio' ? 'wave' : 'media'} size={22} />}{m.duration > 0 && <i>{timecode(Math.max(1, Math.round(m.duration)) * p.fps, p.fps).slice(0, 5)}</i>}{used.has(font ? m.family : m.id) && <em title="Used in the timeline"><Icon name="check" size={10} /></em>}</div>
+          <span>{m.family ?? m.name}</span>
+          <div className="over"><IconButton icon="plus" label={font ? `Write in ${m.family}` : `Add ${m.name} to the timeline`} onClick={() => addItem(item)} /><IconButton icon="trash" label={`Remove ${m.name}`} onClick={() => { ed.do([{ op: 'removeMedia', media: m.id }], `Remove ${m.name}`); }} /></div>
+        </div>); })}</div>
+      {!p.media.length && <p className="note">Video, sound, pictures, fonts and SRT files. Drop them anywhere in this window.</p>}
       <h3>Backgrounds</h3>
       <Shaders kind="generator" />
     </>

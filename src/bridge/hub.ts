@@ -14,7 +14,7 @@ export { VERSION };
 export const PORT = Number(process.env.REELWIRE_PORT || 4717);
 export const HOME = process.env.REELWIRE_HOME || join(homedir(), '.reelwire');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.m4v': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };
-const MEDIA = /\.(mp4|m4v|mov|webm|mkv|mp3|wav|m4a|aac|flac|ogg|opus|png|jpe?g|webp|gif|avif|svg|bmp|hei[cf]|srt|vtt)$/i;
+const MEDIA = /\.(mp4|m4v|mov|webm|mkv|mp3|wav|m4a|aac|flac|ogg|opus|png|jpe?g|webp|gif|avif|svg|bmp|hei[cf]|srt|vtt|ttf|otf|woff2?)$/i;
 const EXPORTS = ['.mp4', '.webm', '.gif', '.mp3', '.wav'];
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) });
 const tidy = (p: string) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p);
@@ -106,7 +106,7 @@ export function startHub(o: HubOptions): Promise<Hub> {
         return text([`${files.length} media files in ${dir}`, ...files.slice(0, 100).map(f => `${f.p}  ${f.mb.toFixed(1)} MB`), ...(dirs.length ? ['', `Folders: ${dirs.join('  ')}`] : [])].join('\n'));
       }
       if (tool === 'import_media') {
-        const files = (args.paths as string[]).map(p => { const f = resolve(tidy(p)); if (!existsSync(f) || !statSync(f).isFile()) throw new Error(`No file at ${f}`); if (!MEDIA.test(f)) throw new Error(`${basename(f)} is not a video, sound, picture or subtitle file`); return f; });
+        const files = (args.paths as string[]).map(p => { const f = resolve(tidy(p)); if (!existsSync(f) || !statSync(f).isFile()) throw new Error(`No file at ${f}`); if (!MEDIA.test(f)) throw new Error(`${basename(f)} is not a video, sound, picture, subtitle or font file`); return f; });
         if (!current()) return forward(agent, tool, args);
         return forward(agent, tool, { files: files.map(f => { const k = randomBytes(16).toString('hex'); downloads.set(k, f); return { url: `http://localhost:${port}/media/${k}`, name: basename(f), size: statSync(f).size }; }) });
       }

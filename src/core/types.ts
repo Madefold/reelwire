@@ -1,6 +1,6 @@
 /** The whole project is plain JSON. Timeline positions are whole frames at the project fps; source positions are seconds. */
 
-export type MediaKind = 'video' | 'audio' | 'image';
+export type MediaKind = 'video' | 'audio' | 'image' | 'font';
 
 export interface Media {
   id: string;
@@ -12,6 +12,10 @@ export interface Media {
   height?: number;
   fps?: number;
   hasAudio?: boolean;
+  /** The name texts use a font by. */
+  family?: string;
+  /** Its lightest and its boldest weight, when it has more than one. */
+  weights?: [number, number];
   /** File name in the browser's private storage, or null when it could not be saved. */
   stored: string | null;
   /** When somebody speaks in it. Only the engine gets this, in place of the words. It is never saved. */

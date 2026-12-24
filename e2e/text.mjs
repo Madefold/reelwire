@@ -1,7 +1,7 @@
-// Words must appear in the order the browser itself gives them, in every script. Usage: node e2e/text.mjs
+// Words must appear in the order the browser itself gives them, in every script, and fonts of one's own look like themselves. Usage: node e2e/text.mjs
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { start } from './lib.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { choose, start } from './lib.mjs';
 
 const x = await start({ port: Number(process.env.PORT ?? 4798) }), { p } = x, SHOT = process.env.OUT;
 const LINES = {
@@ -38,5 +38,22 @@ try {
     const { green, black } = await shot('Responsibilities', 0, '#ffffff'); return { out, sides: [green[0] - black[0], black[1] - green[1]] };
   });
   for (const [text, part] of Object.entries(grown.out)) assert.ok(part > 0.985, `${text}: only ${Math.round(part * 100)}% of the other words can be seen`); for (const s of grown.sides) assert.ok(s >= 13, `the outline of a long word is ${s} pixels wide at the side`); console.log('  ok  a word that grows covers nothing', JSON.stringify(grown));
-  assert.deepEqual(x.errors, []); console.log('ok: words appear in the right order in every script');
+  // Two fonts the editor has anyway, as files with other names: what they look like is known.
+  const file = (name, path) => ({ name, mimeType: '', buffer: path ? readFileSync(`node_modules/${path}`) : Buffer.from('nothing that could be read') }), BRAND = file('Brand_Sans-Black.woff2', '@fontsource/anton/files/anton-latin-400-normal.woff2'), SEVERAL = file('Several.woff2', '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
+  const bring = async f => { const [c] = await Promise.all([p.waitForEvent('filechooser'), choose(p.locator('.side'), 'Font', '+')]); await c.setFiles(f); }, font = () => p.evaluate(() => ed.project.tracks.flatMap(t => t.clips).find(c => c.id === 'own').text.font), used = f => p.waitForFunction(f => ed.project.tracks.flatMap(t => t.clips).find(c => c.id === 'own').text.font === f, f, { timeout: 10000 });
+  /** How much two fonts differ in a picture of the same words, from 0 to 255. */
+  const apart = (a, b, weight = 700) => p.evaluate(async ({ a, b, weight }) => {
+    const { project } = ed, as = font => ({ ...project, tracks: project.tracks.map(t => ({ ...t, clips: t.clips.map(c => (c.text ? { ...c, text: { ...c.text, font, weight } } : c)) })) }), all = await ed.work.call('thumbs', [a, b].map(f => ({ project: as(f), frame: 10 })), 640, 360);
+    const [s, t] = all.map(i => { const g = new OffscreenCanvas(640, 360).getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, 640, 360).data; }); return s.reduce((n, v, i) => Math.max(n, Math.abs(v - t[i])), 0);
+  }, { a, b, weight });
+  await p.evaluate(() => { ed.run([{ op: 'setProject', width: 1280, height: 720, background: '#000000' }, { op: 'addClip', id: 'own', type: 'text', at: 0, duration: 4, text: { content: 'In my own font', size: 12 } }], 'Test'); ed.seek(10); ed.select(['own'], true); });
+  await bring(BRAND); await used('Brand Sans Black'); assert.equal(await apart('Brand Sans Black', 'Anton'), 0, 'it is drawn with the file'); assert.ok(await apart('Brand Sans Black', 'Inter') > 200); assert.equal(await p.getByRole('slider', { name: 'Weight' }).count(), 0, 'one weight, nothing to choose');
+  await bring(SEVERAL); await used('Several'); assert.deepEqual(await p.evaluate(() => ed.project.media.at(-1).weights), [100, 900]); assert.equal(await p.getByRole('slider', { name: 'Weight' }).count(), 1); assert.equal(await apart('Several', 'Inter', 250), 0); assert.ok(await apart('Several', 'Several', 250) === 0 && await apart('Several', 'Brand Sans Black') > 200);
+  await bring(BRAND); await used('Brand Sans Black'); assert.equal(await p.evaluate(() => ed.project.media.length), 2, 'the same font again is not a second one');
+  await bring(file('broken.ttf')); await p.getByText('"broken.ttf" is not a font this browser can read').waitFor({ timeout: 10000 }); assert.equal(await font(), 'Brand Sans Black'); console.log('  ok  fonts of one\'s own are drawn, and listed with their weights');
+  await p.evaluate(() => ed.save()); await p.reload(); await p.waitForFunction(() => window.ed && !ed.loading && ed.length > 0, null, { timeout: 20000 }); assert.equal(await apart('Brand Sans Black', 'Anton'), 0, 'it is still there after a reload'); await p.waitForFunction(() => [...document.fonts].some(f => f.family.includes('Brand Sans Black')), null, { timeout: 10000 });
+  await p.getByRole('tab', { name: 'Media' }).click(); await p.locator('.media.font').first().hover(); await p.getByRole('button', { name: 'Write in Brand Sans Black' }).click(); assert.equal(await p.evaluate(() => ed.project.tracks.flatMap(t => t.clips).find(c => c.id === ed.selection[0]).text.font), 'Brand Sans Black');
+  await p.locator('.media.font').first().hover(); await p.getByRole('button', { name: 'Remove Brand_Sans-Black.woff2' }).click(); assert.equal(await font(), 'Inter', 'without it, the words are written in the usual font'); await p.evaluate(() => ed.undo()); assert.equal(await font(), 'Brand Sans Black'); console.log('  ok  they stay after a reload, and leave when they are removed');
+  await p.locator('[data-clip=own]').click(); await p.keyboard.press('Control+c'); await p.evaluate(() => ed.create('Another')); await p.keyboard.press('Control+v'); await p.waitForFunction(() => ed.length > 0, null, { timeout: 10000 }); assert.deepEqual(await p.evaluate(() => ed.project.media.map(m => m.family)), ['Brand Sans Black']); assert.equal(await apart('Brand Sans Black', 'Anton'), 0); console.log('  ok  a text that is pasted into another project brings its font along');
+  assert.deepEqual(x.errors, []); console.log('ok: words appear in the right order in every script, in every font');
 } finally { await x.close(); }

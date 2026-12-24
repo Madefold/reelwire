@@ -70,7 +70,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
         const id = newFileId(); let file: File; let storedId: string | undefined; try { file = await storeMedia(id, r.body); storedId = id; } catch { file = new File([await (await fetch(f.url)).blob()], f.name); }
         try {
           const [m] = await ed.addFiles([{ name: f.name, file, storedId }], { place: false, by });
-          if (m) { if (storedId && m.id !== storedId) void dropMedia(storedId); out.push(`[${m.id}] ${m.kind} "${m.name}"${m.duration ? ` ${m.duration.toFixed(2)}s` : ''}${m.width ? ` ${m.width}x${m.height}` : ''}${m.kind === 'video' && !m.hasAudio ? ' without sound' : ''}`); }
+          if (m) { if (storedId && m.id !== storedId) void dropMedia(storedId); out.push(`[${m.id}] ${m.kind} "${m.name}"${m.family ? `, in a text as font:"${m.family}"` : ''}${m.duration ? ` ${m.duration.toFixed(2)}s` : ''}${m.width ? ` ${m.width}x${m.height}` : ''}${m.kind === 'video' && !m.hasAudio ? ' without sound' : ''}`); }
           else if (storedId) void dropMedia(storedId);
         } catch (e) { if (storedId) void dropMedia(storedId); throw e; }
       }

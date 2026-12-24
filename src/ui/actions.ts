@@ -7,20 +7,25 @@ import { isBackup, openBackup } from './projects/backup.ts';
 import { mend } from './review/look.ts';
 import { offerRoom } from './sound/sound.ts';
 
-export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt,.reelwire';
+const FONTS = '.ttf,.otf,.woff,.woff2';
+export const ACCEPT = `video/*,audio/*,image/*,.mkv,.srt,.vtt,.reelwire,${FONTS}`;
 export function chooseFiles(accept = ACCEPT, multiple = true): Promise<File[]> {
   return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.accept = accept; i.oncancel = () => ok([]); i.onchange = () => ok([...i.files!]); i.click(); });
 }
 /** Files from outside. A backup opens as a project, everything else goes into the library. */
 export function bring(files: File[], o: Parameters<typeof ed.addFiles>[1] = {}) { const backup = files.find(f => isBackup(f.name)), rest = files.filter(f => !isBackup(f.name)); if (backup) openBackup(backup); if (rest.length) void ed.addFiles(rest.map(file => ({ name: file.name, file })), o); }
 export async function pickFiles(o: Parameters<typeof ed.addFiles>[1] = {}) { bring(await chooseFiles(), o); }
+/** A font from this computer, and what to do with it once it is here. */
+export async function pickFont(use: (family: string) => void) {
+  const here = ed.history, [file] = await chooseFiles(FONTS, false); if (!file) return; const [m] = await ed.addFiles([{ name: file.name, file }], { place: false }); if (m?.family && ed.history === here) use(m.family);
+}
 export async function loadSample() {
   const [m] = await ed.addFiles([{ name: 'Night market loop.wav', file: new File([sampleMusic()], 'loop.wav', { type: 'audio/wav' }) }], { place: false });
   ed.do(sampleOps(m?.id), 'Open the sample'); ed.seek(Math.round(ed.project.fps * 1.6));
 }
 
 /** What a dragged library item carries. */
-export type Item = { kind: 'media'; id: string } | { kind: 'text'; style: string } | { kind: 'generator'; id: string } | { kind: 'adjustment' } | { kind: 'transition' | 'effect'; id: string };
+export type Item = { kind: 'media'; id: string } | { kind: 'text'; style?: string; font?: string } | { kind: 'generator'; id: string } | { kind: 'adjustment' } | { kind: 'transition' | 'effect'; id: string };
 export const MIME = 'application/x-reelwire';
 /** The browser hides the data of a drag until the drop, so the item in flight is kept here. */
 export const dragging: { item: Item | null } = { item: null };
@@ -32,7 +37,7 @@ function textTime(at: number): { at: number; duration: number } {
 export function itemOps(i: Item, at: number | undefined, track?: string): { ops: Op[]; id: string; label: string } | null {
   const id = newId('c'), place = { id, ...(at !== undefined ? { at } : {}), ...(track ? { track, insert: true } : {}) };
   if (i.kind === 'media') { const m = ed.project.media.find(x => x.id === i.id)!; return { id, label: `Add ${m.name}`, ops: [{ op: 'addClip', media: i.id, ...place }] }; }
-  if (i.kind === 'text') return { id, label: 'Add text', ops: [{ op: 'addClip', type: 'text', textStyle: i.style, text: { content: i.style === 'caption' || i.style === 'caption-box' ? 'A line of speech' : 'Your text' }, ...place, ...textTime(at ?? ed.time()) }] };
+  if (i.kind === 'text') return { id, label: 'Add text', ops: [{ op: 'addClip', type: 'text', textStyle: i.style, text: { content: i.style === 'caption' || i.style === 'caption-box' ? 'A line of speech' : 'Your text', ...(i.font ? { font: i.font } : {}) }, ...place, ...textTime(at ?? ed.time()) }] };
   if (i.kind === 'generator') return { id, label: 'Add background', ops: [{ op: 'addClip', generator: { type: i.id }, ...place }] };
   if (i.kind === 'adjustment') return { id, label: 'Add adjustment layer', ops: [{ op: 'addClip', type: 'adjustment', ...place, at: at ?? ed.time() }] };
   return null;

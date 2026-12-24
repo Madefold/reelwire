@@ -2,6 +2,7 @@ import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
 import { LOW, WIDE } from './cover.ts';
 import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
+import { fontsOf, uses } from './fonts.ts';
 import { usualLength } from './moving.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader, type TextStyle } from './registry.ts';
 import { copyClip, halves, isCaption, slice, squeeze, titleOf, wordsOf } from './slice.ts';
@@ -174,7 +175,7 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   if (s.blend !== undefined) c.blend = oneOf(s.blend, 'blend', ['normal', 'add', 'multiply', 'screen']);
   if (s.media !== undefined || s.in !== undefined) {
     const m = p.media.find(x => x.id === (s.media ?? c.mediaId)) ?? fail(s.media === undefined ? `"${c.id}" is a ${c.type} clip and has no file` : `No media "${s.media}". Imported: ${p.media.map(x => x.id).join(', ') || 'nothing yet'}`);
-    if (!c.mediaId || (m.kind === 'audio') !== (c.type === 'audio') && !(c.type === 'audio' && m.hasAudio)) fail(`"${m.name}" cannot take the place of a ${c.type} clip`, 'Pick a file of the same kind.');
+    if (!c.mediaId || m.kind === 'font' || (m.kind === 'audio') !== (c.type === 'audio') && !(c.type === 'audio' && m.hasAudio)) return fail(`"${m.name}" cannot take the place of a ${c.type} clip`, 'Pick a file of the same kind.');
     if (s.media !== undefined && s.media !== c.mediaId) { c.mediaId = m.id; c.name = m.name; c.in = 0; if (c.type !== 'audio') c.type = m.kind; if (c.type === 'image') c.speed = 1; }
     if (s.in !== undefined) c.in = m.kind === 'image' ? 0 : num(s.in, 'in', 0, Math.max(0, m.duration - 1 / p.fps));
     c.duration = Math.min(c.duration, sourceFrames(p, c));
@@ -189,7 +190,7 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   if (s.text !== undefined || s.textStyle !== undefined) {
     if (c.type !== 'text') fail(`"${c.id}" is a ${c.type} clip and has no text`);
     const style = s.textStyle === undefined ? undefined : TEXT_STYLES.find(x => x.id === s.textStyle) ?? fail(`No text style "${s.textStyle}". Available: ${TEXT_STYLES.map(x => x.id).join(', ')}`);
-    const patch = typeof s.text === 'string' ? { content: s.text } : s.text ?? {}; checkText(patch);
+    const patch = typeof s.text === 'string' ? { content: s.text } : s.text ?? {}; checkText(p, patch);
     const base = style ? { ...DEFAULT_TEXT, content: c.text!.content, ...style.text, maxWidth: wide(p, style) } : c.text!;
     c.text = { ...base, ...patch };
     // Text that was moved by hand stays where it is.
@@ -229,6 +230,7 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
   switch (o.op) {
     case 'addClip': {
       const media = o.media === undefined ? undefined : p.media.find(m => m.id === o.media) ?? fail(`No media "${o.media}". Imported: ${p.media.map(m => m.id).join(', ') || 'nothing yet'}`);
+      if (media?.kind === 'font') return fail(`"${media.name}" is a font. Use it in a text, as text:{font:"${media.family}"}`);
       const type: ClipType = o.type ?? media?.kind ?? (o.text !== undefined ? 'text' : o.generator ? 'generator' : fail('addClip needs a type or a media id'));
       if ((type === 'video' || type === 'audio' || type === 'image') && !media) fail(`A ${type} clip needs a media id`);
       if (type === 'audio' && media!.kind === 'image') fail('An image has no sound');
@@ -479,11 +481,13 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       }
       return done(q);
     }
-    case 'addMedia': if (p.media.some(m => m.id === o.media.id)) fail('That media is already here'); created.push(o.media.id); return done({ ...p, media: [...p.media, o.media] });
+    case 'addMedia':
+      if (p.media.some(m => m.id === o.media.id)) fail('That media is already here'); if (o.media.kind === 'font' && fontsOf(p).includes(o.media.family ?? fail('A font needs a name, as family'))) fail(`The font "${o.media.family}" is here already`);
+      created.push(o.media.id); return done({ ...p, media: [...p.media, o.media] });
     case 'updateMedia': { const m = p.media.find(m => m.id === o.media) ?? fail(`No media "${o.media}"`), set = checkMedia(o.set ?? {}); return done({ ...p, media: p.media.map(x => (x === m ? { ...m, ...set } : x)) }); }
     case 'removeMedia': {
-      if (!p.media.some(m => m.id === o.media)) fail(`No media "${o.media}"`);
-      return done({ ...p, media: p.media.filter(m => m.id !== o.media), tracks: p.tracks.map(t => ({ ...t, clips: t.clips.filter(c => c.mediaId !== o.media) })) });
+      const m = p.media.find(m => m.id === o.media) ?? fail(`No media "${o.media}"`), rest = (c: Clip): Clip[] => (!uses(c, m) ? [c] : c.text ? [{ ...c, text: { ...c.text, font: DEFAULT_TEXT.font } }] : []);
+      return done({ ...p, media: p.media.filter(x => x !== m), tracks: p.tracks.map(t => ({ ...t, clips: t.clips.flatMap(rest) })) });
     }
     case 'defineShader': {
       const d = checkShader(o.def);

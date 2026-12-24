@@ -1,4 +1,5 @@
-import { ANIMATIONS, CAPTION_STYLES, FONTS_LIST, TEXT_STYLES, listShaders } from './registry.ts';
+import { fontsOf } from './fonts.ts';
+import { ANIMATIONS, CAPTION_STYLES, TEXT_STYLES, listShaders } from './registry.ts';
 import { clipEnd, projectFrames, type Clip, type Project, type ShaderDef } from './types.ts';
 
 const s = (n: number) => `${Math.round(n * 1000) / 1000}`;
@@ -22,7 +23,7 @@ function clipLine(p: Project, c: Clip): string {
 export function describeProject(p: Project, o: { from?: number; to?: number; max?: number } = {}): string {
   const max = o.max ?? 60, a = (o.from ?? 0) * p.fps, b = (o.to ?? Infinity) * p.fps;
   const out = [`Project [${p.id}] "${p.name}" ${p.width}x${p.height} ${p.fps}fps, ${s(projectFrames(p) / p.fps)}s long, background ${p.background}${p.short ? `, a short of project [${p.short.of}]` : ''}`, '', 'MEDIA'];
-  out.push(...(p.media.length ? p.media.map(m => `  [${m.id}] ${m.kind} "${m.name}"${m.kind === 'image' ? '' : ` ${s(m.duration)}s`}${m.width ? ` ${m.width}x${m.height}` : ''}${m.kind === 'image' && m.duration ? `, moves, again every ${s(m.duration)}s` : ''}${m.fps ? ` ${s(m.fps)}fps` : ''}${m.kind === 'video' ? (m.hasAudio ? ' with sound' : ' silent') : ''}${m.words?.length ? `, words known${m.language ? ` (${m.language})` : ''}` : ''}`) : ['  none']));
+  out.push(...(p.media.length ? p.media.map(m => m.kind === 'font' ? `  [${m.id}] font "${m.name}", in a text as font:"${m.family}"` : `  [${m.id}] ${m.kind} "${m.name}"${m.kind === 'image' ? '' : ` ${s(m.duration)}s`}${m.width ? ` ${m.width}x${m.height}` : ''}${m.kind === 'image' && m.duration ? `, moves, again every ${s(m.duration)}s` : ''}${m.fps ? ` ${s(m.fps)}fps` : ''}${m.kind === 'video' ? (m.hasAudio ? ' with sound' : ' silent') : ''}${m.words?.length ? `, words known${m.language ? ` (${m.language})` : ''}` : ''}`) : ['  none']));
   out.push('', 'TRACKS (last visual track is on top)');
   for (const t of p.tracks) {
     const hits = t.clips.filter(c => c.start < b && clipEnd(c) > a);
@@ -40,6 +41,6 @@ export function describeCatalog(p: Project): string {
     'EFFECTS (addEffect)', ...listShaders(p, 'effect').map(shader), '', 'TRANSITIONS (setTransition on the later clip)', ...listShaders(p, 'transition').map(shader), '',
     'GENERATORS (addClip type:"generator")', ...listShaders(p, 'generator').map(shader), '',
     `ANIMATIONS (animIn / animOut): ${ANIMATIONS.map(a => a.id + (a.textOnly ? ' (text only)' : '')).join(', ')}`,
-    `TEXT STYLES (textStyle): ${TEXT_STYLES.filter(t => !t.words).map(t => t.id).join(', ')}`, `CAPTION STYLES (textStyle, or style in addCaptions): ${CAPTION_STYLES.map(t => `${t.id} (${t.words} word${t.words === 1 ? '' : 's'} at a time${t.text.highlight ? `, spoken word: ${t.text.spoken ?? 'color'}` : ''})`).join(', ')}`, `FONTS: ${FONTS_LIST.join(', ')}`, 'EASES: linear, in, out, inOut, back, hold',
+    `TEXT STYLES (textStyle): ${TEXT_STYLES.filter(t => !t.words).map(t => t.id).join(', ')}`, `CAPTION STYLES (textStyle, or style in addCaptions): ${CAPTION_STYLES.map(t => `${t.id} (${t.words} word${t.words === 1 ? '' : 's'} at a time${t.text.highlight ? `, spoken word: ${t.text.spoken ?? 'color'}` : ''})`).join(', ')}`, `FONTS: ${fontsOf(p).join(', ')}`, 'EASES: linear, in, out, inOut, back, hold',
   ].join('\n');
 }

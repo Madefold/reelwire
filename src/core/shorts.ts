@@ -118,7 +118,7 @@ export function take(p: Project, from: number, to: number, o: Making = {}, level
     if (!wide) return out; const { x: _, y: __, scale: ___, ...rest } = c.keyframes; if (fills(c)) return { ...out, x: 0, y: 0, scale: 1, fit: 'blur', keyframes: rest };
     if (c.type === 'text') { const { x: _a, ...keep } = c.keyframes; return { ...out, x: 0, y: Math.max(-0.34, Math.min(LOW.text, c.y)), keyframes: keep }; } return out;
   };
-  q = { ...q, ...emptyProject(o.name ?? p.name), ...(wide ? TALL : { width: p.width, height: p.height }), fps: p.fps, background: p.background, extensions: p.extensions, media: q.media.filter(m => used.has(m.id)), tracks: q.tracks.filter((t, i) => !i || t.clips.length).map(t => ({ ...t, clips: t.clips.map(tidy) })) };
+  q = { ...q, ...emptyProject(o.name ?? p.name), ...(wide ? TALL : { width: p.width, height: p.height }), fps: p.fps, background: p.background, extensions: p.extensions, media: q.media.filter(m => used.has(m.id) || m.kind === 'font'), tracks: q.tracks.filter((t, i) => !i || t.clips.length).map(t => ({ ...t, clips: t.clips.map(tidy) })) };
   q.media = q.media.map(({ words, heard, ...m }) => ({ ...m, ...around(q, m.id, words, heard) }));
   const words = o.style === null ? [] : said(q).map(({ text, start, end }) => ({ text, start, end })); return words.length ? act(q, [{ op: 'addCaptions', words, style: o.style ?? 'caption-pop' }]) : q;
 }

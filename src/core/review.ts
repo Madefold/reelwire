@@ -1,5 +1,6 @@
 import { COVER, WIDE, isTall } from './cover.ts';
 import { transitionWindow } from './evaluate.ts';
+import { uses } from './fonts.ts';
 import { quietBelow, sounds } from './hearing.ts';
 import { applyOps, type Op } from './ops.ts';
 import { merge, type Range } from './ranges.ts';
@@ -84,7 +85,7 @@ const steady = (c: Clip) => !c.keyframes.volume?.length;
 
 const CHECKS: Record<Fault, (p: Project, k: Known) => Finding | null> = {
   lost(p, k) {
-    const files = p.media.filter(m => k.lost?.has(m.id)), at = files.flatMap(m => { const c = p.tracks.flatMap(t => t.clips).find(c => c.mediaId === m.id); return c ? [{ m, c }] : []; });
+    const files = p.media.filter(m => k.lost?.has(m.id)), at = files.flatMap(m => { const c = p.tracks.flatMap(t => t.clips).find(c => uses(c, m)); return c ? [{ m, c }] : []; });
     return at.length ? { kind: 'lost', text: count(at.length, `"${at[0].m.name}" is missing`, 'files are missing'), at: at.map(({ c }) => ({ frame: c.start, clip: c.id })) } : null;
   },
   empty(p, k) {

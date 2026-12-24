@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
+import { fontsOf } from '../core/fonts.ts';
+import { ANIMATIONS, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
 import type { Op } from '../core/ops.ts';
 import { writeCaption } from '../core/script.ts';
 import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
+import { pickFont } from './actions.ts';
 import { AnimatedSlider, Prop, Section, Switch, commit, draftAll, setAll } from './adjust.tsx';
 import { HOSTED, NAMES, agent, type Message } from './agent/link.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
@@ -55,15 +57,16 @@ function Adjust() {
 
 /** Fonts that come in several weights: from, to and the steps between. */
 const WEIGHTS: Record<string, [number, number, number]> = { Inter: [100, 900, 50], Montserrat: [100, 900, 50], 'Instrument Sans': [400, 700, 50], Poppins: [500, 800, 300] };
+const ADD = '+';
 const SPOKEN: { id: Spoken; name: string }[] = [{ id: 'color', name: 'Coloured word' }, { id: 'box', name: 'Box behind it' }, { id: 'grow', name: 'Small jump' }, { id: 'fill', name: 'All words so far' }, { id: 'appear', name: 'Words appear' }];
 function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
-  const e = useEd(), t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text'), caption = findClip(e.project, ids[0])?.track.id === 'captions', weights = WEIGHTS[t.font];
+  const e = useEd(), t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text'), caption = findClip(e.project, ids[0])?.track.id === 'captions', own = e.project.media.find(m => m.kind === 'font' && m.family === t.font)?.weights, weights = own ? [...own, 50] : WEIGHTS[t.font];
   return (
     <Section title="Text">
       {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={x => ed.draft([{ op: 'updateClips', clips: ids, set: { text: { content: x.target.value } } }], 'Edit text')} onBlur={x => ed.commit(caption ? writeCaption(ed.history.project, ids[0], x.target.value).slice(1) : [])} />}
       {caption && <div className="field"><label title="The look and the place of all captions, not only of this one">All captions</label><Toggle label="Change all captions together" on={e.alike} onChange={v => e.set({ alike: v })} /></div>}
       <Select label="Style" value="" placeholder="Apply a style" options={TEXT_STYLES.filter(x => !!x.words === caption).map(x => ({ id: x.id, name: x.name }))} onChange={v => setAll(ids, { textStyle: v }, 'Apply text style')} />
-      <Select label="Font" value={t.font} options={FONTS_LIST.map(f => ({ id: f, name: f, style: { fontFamily: `"${f}"` } }))} onChange={v => s({ font: v })} />
+      <Select label="Font" value={t.font} options={[...fontsOf(e.project).map(f => ({ id: f, name: f, style: { fontFamily: `"${f}"` } })), { id: ADD, name: 'Add a font', note: 'TTF, OTF, WOFF' }]} onChange={v => (v === ADD ? void pickFont(font => s({ font })) : s({ font: v }))} />
       <div className="field checks"><label>Capitals</label><Toggle label="Capitals" on={t.uppercase} onChange={v => s({ uppercase: v })} /><label>Italic</label><Toggle label="Italic" on={t.italic} onChange={v => s({ italic: v })} /><label>Shadow</label><Toggle label="Shadow" on={t.shadow} onChange={v => s({ shadow: v })} /></div>
       <Slider label="Size" value={t.size} min={1} max={40} step={0.1} digits={1} onDraft={v => d({ size: v })} onCommit={commit} />
       {weights && <Slider label="Weight" value={t.weight} min={weights[0]} max={weights[1]} step={weights[2]} onDraft={v => d({ weight: v })} onCommit={commit} />}

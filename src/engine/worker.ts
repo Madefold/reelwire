@@ -1,5 +1,6 @@
 import { EncodedPacketSink, VideoSampleSink, type VideoSample } from 'mediabunny';
 import { evaluate } from '../core/evaluate.ts';
+import { FONT_FILE } from '../core/fonts.ts';
 import { defaultParams } from '../core/ops.ts';
 import { merge, type Range } from '../core/ranges.ts';
 import { loudnessOf } from '../core/sound.ts';
@@ -7,11 +8,12 @@ import { projectFrames, type Clip, type Media, type Project, type ShaderDef } fr
 import { remover } from './clean/cleaner.ts';
 import { cannotPlay, withoutSound } from './codecs.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
+import { openFont, readFont } from './fonts.ts';
 import { measure, type Measured } from './measure.ts';
 import { AudioReader, GLANCE, MediaPool, openFile, readMoving, type Small } from './media.ts';
 import { Mixer, cleaned } from './mixer.ts';
 import { Renderer } from './renderer.ts';
-import { fontArrived, privateName, rasterText } from './text.ts';
+import { fontArrived, ownFont, privateName, rasterText } from './text.ts';
 
 const pool = new MediaPool(), mixer = new Mixer(pool);
 let project: Project | null = null;
@@ -65,11 +67,11 @@ let busy: Promise<unknown> = Promise.resolve();
 let fontsReady: Promise<unknown> = Promise.resolve();
 interface FontFile { family: string; url: string; weight?: string; style?: string; part: string; range: string }
 interface FontPart { family: string; part: string; files: FontFile[]; letters: RegExp; asked?: true }
-const parts = new Map<string, FontPart>();
+const parts = new Map<string, FontPart>(), faces = (self as unknown as { fonts: FontFaceSet }).fonts, redraw = () => { if (view && last >= 0 && !playing) { wanted = last; void pump(); } };
 function loadFont(p: FontPart) {
-  p.asked = true; const all = Promise.allSettled(p.files.map(f => new FontFace(privateName(p.family, p.part), `url(${f.url})`, { weight: f.weight, style: f.style, unicodeRange: f.range }).load())).then(faces => {
-    const ok = faces.flatMap(f => (f.status === 'fulfilled' ? [f.value] : [])); if (!ok.length) return; // a system font stands in
-    for (const f of ok) (self as unknown as { fonts: FontFaceSet }).fonts.add(f); fontArrived(p.family, p.part); if (view && last >= 0 && !playing) { wanted = last; void pump(); }
+  p.asked = true; const all = Promise.allSettled(p.files.map(f => new FontFace(privateName(p.family, p.part), `url(${f.url})`, { weight: f.weight, style: f.style, unicodeRange: f.range }).load())).then(got => {
+    const ok = got.flatMap(f => (f.status === 'fulfilled' ? [f.value] : [])); if (!ok.length) return; // a system font stands in
+    for (const f of ok) faces.add(f); fontArrived(p.family, p.part); redraw();
   });
   fontsReady = Promise.all([fontsReady, all]);
 }
@@ -79,6 +81,16 @@ function otherLetters(p: Project) {
   for (const t of p.tracks) for (const c of t.clips) if (c.text) texts.set(c.text.font, (texts.get(c.text.font) ?? '') + (c.text.uppercase ? c.text.content + c.text.content.toUpperCase() : c.text.content));
   for (const x of open) if (x.letters.test(texts.get(x.family) ?? '')) loadFont(x);
 }
+/** Fonts that belong to a project, by the id of their file. */
+const own = new Map<string, { face?: FontFace }>();
+function ownLetters(p: Project) {
+  for (const m of p.media) {
+    if (m.kind !== 'font') continue; const file = pool.files.get(m.id), name = privateName(m.family!, m.id), known = own.get(m.id); if (known || !file) { ownFont(m.family!, known?.face ? name : null); continue; }
+    const f: { face?: FontFace } = {}; own.set(m.id, f); fontsReady = Promise.all([fontsReady, openFont(file, name).then(face => { if (own.get(m.id) !== f) return; f.face = face; faces.add(face); ownFont(m.family!, name); redraw(); }, () => {})]);
+  }
+}
+/** Gets every font ready that a project needs. */
+const letters = (p: Project) => { otherLetters(p); ownLetters(p); };
 const inTurn = <T>(fn: () => Promise<T>): Promise<T> => { const r = busy.then(() => fontsReady).then(fn, fn); busy = r.catch(() => {}); return r; };
 const cancels = new Map<number, { cancelled: boolean }>();
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
@@ -96,7 +108,7 @@ const cleanIfPossible = async (p: Project) => { if (cleaned(p)) await remover.lo
 const api = {
   async fonts(list: FontFile[]) {
     for (const f of list) { const id = `${f.family} ${f.part}`, part = parts.get(id); if (part) part.files.push(f); else parts.set(id, { family: f.family, part: f.part, files: [f], letters: new RegExp(`[${f.range.replace(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?,?/gi, (_, a: string, b?: string) => `\\u{${a}}${b ? `-\\u{${b}}` : ''}`)}]`, 'u') }); }
-    for (const p of parts.values()) if (p.part === 'latin') loadFont(p); if (project) otherLetters(project); await fontsReady;
+    for (const p of parts.values()) if (p.part === 'latin') loadFont(p); if (project) letters(project); await fontsReady;
   },
   async attach(canvas: OffscreenCanvas) {
     view = new Renderer(canvas, pool);
@@ -107,8 +119,8 @@ const api = {
   /** For tests: what a crashing graphics driver looks like from here. */
   async crash(ms: number) { const x = view?.comp.gl.getExtension('WEBGL_lose_context'); x?.loseContext(); await new Promise(r => setTimeout(r, ms)); x?.restoreContext(); },
   async resize(w: number, h: number) { view?.comp.resize(w, h); wanted ??= Math.max(0, last); void pump(); },
-  async project(p: Project, frame?: number) { project = p; otherLetters(p); if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
-  async file(id: string, f: Blob | null) { if (f !== pool.files.get(id)) { measures.delete(id); mixer.forget(id); } if (f) pool.set(id, f); else pool.drop(id); if (!playing && last >= 0) { wanted = last; void pump(); } },
+  async project(p: Project, frame?: number) { project = p; letters(p); if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
+  async file(id: string, f: Blob | null) { if (f !== pool.files.get(id)) { measures.delete(id); mixer.forget(id); } if (f) pool.set(id, f); else { pool.drop(id); const { face } = own.get(id) ?? {}; if (face) faces.delete(face); own.delete(id); } if (!playing && last >= 0) { wanted = last; void pump(); } },
   async seek(frame: number) { ask(frame); },
   async prepare(frame: number) { const p = need(); view?.prime(p, frame - 1, p.fps); if (view) for (const it of evaluate(p, frame)) void it; },
   async go(wall: number, frame: number) { playing = { wall, frame }; last = -1; stats.drawn = stats.skipped = stats.ms = 0; tick(); },
@@ -126,6 +138,7 @@ const api = {
 
   /** What a file is. `note` says what will be missing, in words for people. */
   async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'> & { note?: string }> {
+    if (FONT_FILE.test(name)) return readFont(f, name);
     if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|hei[cf])$/i.test(name)) {
       let b: ImageBitmap; try { b = await createImageBitmap(f); } catch { throw new Error(/\.hei[cf]$/i.test(name) || /hei[cf]/.test(f.type) ? `"${name}" is an iPhone photo in a format this browser cannot read. Save it as JPG first.` : `"${name}" is a damaged picture, or a kind this browser cannot read. Save it as PNG or JPG first.`); }
       const moving = await readMoving(f).catch(() => null), r = { name, kind: 'image' as const, duration: moving?.round ?? 0, width: b.width, height: b.height }; moving?.close(); b.close(); return r;
@@ -169,7 +182,7 @@ const api = {
   /** How loud these stretches of a file are together, in LUFS. */
   async loud(id: string, parts: Range[]) { const { power } = await listen(id); return loudnessOf(merge(parts).flatMap(([a, b]) => [...power.subarray(Math.max(0, Math.floor(a * 10)), Math.ceil(b * 10))])); },
   /** One picture showing several moments, labelled with their times. */
-  sheet: (times: number[], width: number, p: Project = need()) => inTurn(async () => {
+  sheet: (times: number[], width: number, p: Project = need()) => (letters(p), inTurn(async () => {
     const r = quiet(), cols = times.length <= 1 ? 1 : times.length <= 4 ? 2 : times.length <= 9 ? 3 : 4, w = Math.round(width / cols), h = Math.max(2, Math.round((w * p.height) / p.width)), rows = Math.ceil(times.length / cols);
     r.comp.resize(w, h); const c = new OffscreenCanvas(cols * w, rows * h), g = c.getContext('2d')!; g.font = `600 ${Math.max(11, Math.round(h * 0.06))}px sans-serif`; g.textBaseline = 'bottom';
     for (let i = 0; i < times.length; i++) {
@@ -178,16 +191,16 @@ const api = {
       if (times.length > 1) { g.strokeStyle = '#444'; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
     }
     return { blob: await c.convertToBlob({ type: 'image/jpeg', quality: 0.82 }), width: c.width, height: c.height };
-  }),
+  })),
   /** How large these texts are in a frame of this size, as parts of it. */
   async sizes(texts: Clip[], width: number, height: number) { await fontsReady; const q = Math.min(1, 240 / Math.max(width, height)); return texts.map(c => { const r = rasterText(c, 0, 1, width, height, q); return { w: (r.w - 2 * r.pad) / width, h: (r.h - 2 * r.pad) / height }; }); },
   /** Single frames of small projects, used to preview effects and transitions with the real thing. */
-  thumbs: (list: { project: Project; frame: number }[], w: number, h: number) => inTurn(async () => {
+  thumbs: (list: { project: Project; frame: number }[], w: number, h: number) => (list.forEach(x => letters(x.project)), inTurn(async () => {
     const r = quiet(), out: ImageBitmap[] = []; r.comp.resize(w, h);
     // In time order, because going back in a video means decoding from its last key frame again.
     for (const i of list.map((_, i) => i).sort((a, b) => list[a].frame - list[b].frame)) { try { await r.render(list[i].project, list[i].frame); } catch { /* leave the previous picture */ } out[i] = await createImageBitmap(r.comp.canvas); }
     return out;
-  }),
+  })),
   still: (frame: number) => inTurn(async () => { const p = need(), r = quiet(); r.comp.resize(p.width, p.height); await r.render(p, frame); const c = new OffscreenCanvas(p.width, p.height); c.getContext('2d')!.drawImage(r.comp.canvas, 0, 0); return c.convertToBlob({ type: 'image/png' }); }),
   /** One moment of a video file at its full size. */
   picture: (id: string, t: number) => inTurn(async () => {
@@ -208,7 +221,7 @@ const api = {
   }),
   /** Compiles a shader and returns the compiler's complaint, or null when it is fine. */
   async check(d: ShaderDef): Promise<string | null> { try { void defaultParams(d); quiet().comp.shader(d); return null; } catch (e) { return (e as Error).message; } },
-  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); const own = pool.copy(); try { await fontsReady; return await exportVideo(p, own, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); own.close(); } },
+  async export(job: number, o: ExportOptions, p: Project = need()) { const s = { cancelled: false }; cancels.set(job, s); const files = pool.copy(); letters(p); try { await fontsReady; return await exportVideo(p, files, o, done => post({ ev: 'progress', job, done }), s); } finally { cancels.delete(job); files.close(); } },
   /** Timers in a hidden tab can be held back for a minute. Workers keep time. */
   async sleep(ms: number) { await new Promise(r => setTimeout(r, ms)); },
   async cancel(job: number) { const s = cancels.get(job); if (s) s.cancelled = true; },

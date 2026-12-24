@@ -6,10 +6,12 @@ interface Placed { text: string; x: number; w: number; line: number; rtl: boolea
 
 const scratch = new OffscreenCanvas(1, 1).getContext('2d')!;
 const cache = new Map<string, Raster>();
-/** Fonts that have arrived. Chrome keeps the substitute for good if a name is used too early, so each font has a private name that is only used once it is here. */
+/** Fonts that have arrived. Chrome keeps the substitute for good if a name is used too early, so each font has private names that are only used once it is here. */
 const arrived = new Map<string, string[]>();
 export const privateName = (family: string, part: string) => `Reelwire ${family} ${part}`;
 export function fontArrived(family: string, part: string) { const all = arrived.get(family) ?? [], name = privateName(family, part); if (!all.includes(name)) arrived.set(family, [...all, name]); }
+/** The private name of a font that belongs to a project, or null while its file is missing. Another project may have a different font of the same name. */
+export function ownFont(family: string, name: string | null) { if (name) arrived.set(family, [name]); else arrived.delete(family); }
 
 const LARGEST = 8000;
 const font = (t: TextProps, px: number) => `${t.italic ? 'italic ' : ''}${t.weight} ${px}px ${(arrived.get(t.font) ?? [t.font]).map(n => `"${n}"`).join(', ')}, "Noto Sans", "Noto Color Emoji", sans-serif`;
@@ -22,7 +24,7 @@ const GROWN = [1, 2, 3, 4].map(i => 1 + 0.16 * Math.sin((i / 4) * Math.PI * 0.62
 export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: number, quality = 1): Raster {
   const tx = clip.text!, up = (s: string) => (tx.uppercase ? s.toUpperCase() : s), content = up(tx.content), mode = tx.spoken ?? 'color', words = tx.highlight && clip.words?.length ? clip.words : null;
   const now = words ? words.findLastIndex(w => t >= w.start - 0.02) : -1, jump = words && mode === 'grow' && now >= 0 ? Math.min(4, Math.ceil(((t - words[now].start + 0.02) / 0.13) * 4)) : 0, total = letters(content.replace(/\s/g, '')).length, shown = reveal >= 1 ? total : Math.floor(reveal * total);
-  const key = JSON.stringify([arrived.get(tx.font)?.length, tx, words ? [now, jump, words.length] : 0, shown, W, H, quality]);
+  const key = JSON.stringify([arrived.get(tx.font), tx, words ? [now, jump, words.length] : 0, shown, W, H, quality]);
   const hit = cache.get(key); if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
 
   // --- sizes ---

@@ -7,6 +7,7 @@ import { clipEnd, emptyProject, findClip, projectFrames, type Clip, type Media, 
 import { Engine } from '../engine/client.ts';
 import type { Box } from '../engine/compositor.ts';
 import type { ExportOptions, ExportResult } from '../engine/export.ts';
+import { openFont } from '../engine/fonts.ts';
 import { FONT_FILES } from './fonts.ts';
 import { addFiles, type Incoming, type Placing } from './importing.ts';
 import * as store from './storage.ts';
@@ -116,7 +117,7 @@ export class Editor {
   private sent = new WeakMap<Project, { n: number; p: Project }>();
   private spoken = new WeakMap<Media, { l?: Float32Array; talk: [number, number][] }>();
   /** Gives the engines the project as it is now. The preview shows `frame`, if there is one. */
-  private send(frame?: number, all = true) { const p = this.lean(this.project); void this.view.call('project', p, frame); if (all && this.back) void this.back.call('project', p); if (this.remover.state === 'none' && cleans(p)) void this.getRemover(); }
+  send(frame?: number, all = true) { const p = this.lean(this.project); void this.view.call('project', p, frame); if (all && this.back) void this.back.call('project', p); if (this.remover.state === 'none' && cleans(p)) void this.getRemover(); }
   async getRemover() {
     if (this.remover.state === 'loading' || this.remover.state === 'ready') return; this.remover = { state: 'loading', done: 0 }; this.emit();
     try { await this.view.call('remover'); this.remover = { state: 'ready', done: 1 }; } catch (e) { this.remover = { state: 'failed', done: 0, why: (e as Error).message }; } this.emit();
@@ -192,7 +193,7 @@ export class Editor {
     // Shorts and the video they come from share their files, and work in the background goes on with them.
     const stay = new Set(p.media.map(m => m.id)); this.lent = new Set([...this.files.keys()].filter(id => !stay.has(id))); this.returnLent();
     this.pending = null; this.history = new History(p); this.selection = []; this.panel = null; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
-    await Promise.all(p.media.map(async m => { const has = this.files.get(m.id); if (has && (this.strips.has(m.id) || this.levels.has(m.id))) return; const f = has ?? (await store.readMedia(m.id)); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
+    await Promise.all(p.media.map(async m => { const has = this.files.get(m.id); if (has && (this.strips.has(m.id) || this.levels.has(m.id) || this.faces.has(m.id))) return; const f = has ?? (await store.readMedia(m.id)); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
     this.send(0); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
@@ -211,7 +212,7 @@ export class Editor {
     try { for (const id of ids) if (!this.files.has(id)) { const f = await store.readMedia(id); if (f && !this.files.has(id)) { this.files.set(id, f); this.lent.add(id); void this.work.call('file', id, f); } } return await work(); }
     finally { this.loans.delete(ids); this.returnLent(); }
   }
-  private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }
+  private forget(id: string) { this.files.delete(id); this.strips.get(id)?.forEach(b => b.close()); this.strips.delete(id); this.levels.delete(id); const face = this.faces.get(id); if (face) { document.fonts.delete(face); this.faces.delete(id); } void this.view.call('file', id, null); if (this.back) void this.back.call('file', id, null); }
 
   // --- media ------------------------------------------------------------------------------------------------------
   give(m: Media, f: File) {
@@ -222,8 +223,11 @@ export class Editor {
       void this.work.call('strip', m.id, n, 54, true).then(r => show(r.strip)).then(() => this.work.call('strip', m.id, n, 54)).then(r => { show(r.strip); void this.view.glance(m.id, r.glances); }).catch(() => {});
     }
     if (m.kind === 'image') void createImageBitmap(f, { resizeHeight: 54 }).then(b => { this.strips.set(m.id, [b]); this.emit(); }).catch(() => {});
+    // For the names in the font list. The video gets it in the engine.
+    if (m.kind === 'font') void openFont(f, m.family!).then(face => { if (!this.files.has(m.id) || this.faces.has(m.id)) return; document.fonts.add(face); this.faces.set(m.id, face); this.emit(); }).catch(() => {});
     if (m.kind === 'audio' || m.hasAudio) { const l = this.work.call('levels', m.id).then(l => { if (this.files.has(m.id)) { this.levels.set(m.id, l); this.listened++; } if (ducks(this.project)) this.send(); this.emit(); }).catch(() => {}).finally(() => this.measuring.delete(l)); this.measuring.add(l); }
   }
+  private faces = new Map<string, FontFace>();
   private measuring = new Set<Promise<void>>();
   /** Waits until the loudness of every file is known. */
   async measured() { await Promise.all(this.measuring); }

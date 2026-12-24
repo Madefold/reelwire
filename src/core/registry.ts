@@ -1,7 +1,6 @@
 import type { Op } from './ops.ts';
-import { FONTS, type Param, type Project, type ShaderDef, type ShaderKind } from './types.ts';
+import { type Param, type Project, type ShaderDef, type ShaderKind } from './types.ts';
 
-export const FONTS_LIST: readonly string[] = FONTS;
 
 /**
  * Shader conventions, the same for every kind:
