@@ -51,6 +51,8 @@ class Recorder {
   private ear: { ctx: AudioContext; node: AnalyserNode; data: Float32Array<ArrayBuffer>; of: MediaStream } | null = null;
 
   get can() { return !!navigator.mediaDevices?.getUserMedia && 'MediaStreamTrackProcessor' in window; }
+  /** Phones have no way to share their screen. */
+  get kinds(): What[] { return 'getDisplayMedia' in navigator.mediaDevices ? ['screen', 'camera', 'both', 'voice'] : ['camera', 'voice']; }
   get busy() { return this.state === 'count' || this.state === 'on' || this.state === 'held' || this.state === 'saving'; }
   get films() { return this.wish.what === 'camera' || this.wish.what === 'both'; }
   get shares() { return this.wish.what === 'screen' || this.wish.what === 'both'; }
@@ -62,6 +64,7 @@ class Recorder {
 
   /** Switches on what was chosen, so people see and hear themselves before it begins. */
   async prepare() {
+    if (!this.kinds.includes(this.wish.what)) this.wish.what = 'camera';
     const turn = ++this.turn, { wish } = this, cam = this.films, mic = wish.what === 'voice' || wish.mic !== 'none', own = (s: MediaStream | null, id: string) => !!s?.active && (!id || s.getTracks()[0].getSettings().deviceId === id);
     if (this.state === 'off') this.state = 'ready'; this.problem = ''; if (!cam || !own(this.camera, wish.cam)) { stop(this.camera); this.camera = null; } if (!mic || !own(this.voice, wish.mic === 'none' ? '' : wish.mic)) { stop(this.voice); this.voice = null; } ed.emit();
     const video = { ...(wish.cam ? { deviceId: { exact: wish.cam } } : {}), width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio = { ...(wish.mic && wish.mic !== 'none' ? { deviceId: { exact: wish.mic } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true };

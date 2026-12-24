@@ -4,7 +4,7 @@ import { ed, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { recorder, type What } from './recorder.ts';
 
-const WHATS: { id: What; name: string }[] = [{ id: 'screen', name: 'Screen' }, { id: 'camera', name: 'Camera' }, { id: 'both', name: 'Both' }, { id: 'voice', name: 'Voice' }];
+const NAMES: Record<What, string> = { screen: 'Screen', camera: 'Camera', both: 'Both', voice: 'Voice' };
 /** Browsers add the numbers of the maker, which tell nobody anything. */
 const short = (label: string) => label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '');
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -18,7 +18,7 @@ export function Record() {
   if (!r.can) return <Modal title="Record" onClose={() => e.set({ dialog: null })} small><p>This browser cannot record. Chrome and Edge can.</p></Modal>;
   return (
     <Modal title={r.state === 'count' ? 'Get ready' : r.state === 'saving' ? 'Saving' : r.state === 'held' ? 'Paused' : going ? 'Recording' : 'Record'} onClose={() => r.close()} locked={going && (() => r.cancel())} className={`rec ${along ? 'dock' : ''}`}>
-      {!going && <div className="rec-kinds" role="radiogroup" aria-label="What to record">{WHATS.map(w => <button type="button" role="radio" key={w.id} aria-checked={wish.what === w.id} disabled={r.state === 'asking'} onClick={() => r.choose({ what: w.id })}><Icon name={w.id === 'voice' ? 'mic' : w.id} size={20} />{w.name}</button>)}</div>}
+      {!going && <div className="rec-kinds" role="radiogroup" aria-label="What to record">{r.kinds.map(k => <button type="button" role="radio" key={k} aria-checked={wish.what === k} disabled={r.state === 'asking'} onClick={() => r.choose({ what: k })}><Icon name={k === 'voice' ? 'mic' : k} size={20} />{NAMES[k]}</button>)}</div>}
       <Look />
       {going ? <Bar /> : <Choices />}
     </Modal>
@@ -43,7 +43,7 @@ function Live({ stream }: { stream: MediaStream | null }) { const ref = useRef<H
 
 function Choices() {
   const r = recorder, { wish } = r, live = (s: MediaStream | null, list: MediaDeviceInfo[], id: string) => { const own = s?.getTracks()[0]?.getSettings(); return list.find(d => d.deviceId === id || d.deviceId === own?.deviceId)?.deviceId ?? list.find(d => d.groupId === own?.groupId)?.deviceId ?? list[0]?.deviceId ?? ''; }, pick = (list: MediaDeviceInfo[]) => list.map(d => ({ id: d.deviceId, name: short(d.label) }));
-  const mic = wish.mic === 'none' && wish.what !== 'voice' ? 'none' : live(r.voice, r.mics, wish.mic), mics = [...pick(r.mics), ...(wish.what === 'voice' ? [] : [{ id: 'none', name: 'No microphone' }])], ready = r.state === 'ready' && (!r.films || !!r.camera) && (wish.what !== 'voice' || !!r.voice);
+  const mic = wish.what !== 'voice' && (wish.mic === 'none' || !r.mics.length) ? 'none' : live(r.voice, r.mics, wish.mic), mics = [...pick(r.mics), ...(wish.what === 'voice' ? [] : [{ id: 'none', name: 'No microphone' }])], ready = r.state === 'ready' && (!r.films || !!r.camera) && (wish.what !== 'voice' || !!r.voice);
   return (
     <>
       {r.films && r.cams.length > 1 && <Select label="Camera" value={live(r.camera, r.cams, wish.cam)} options={pick(r.cams)} onChange={cam => r.choose({ cam })} />}
