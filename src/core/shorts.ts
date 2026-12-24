@@ -1,3 +1,4 @@
+import { LOW } from './cover.ts';
 import { divide, follow, overhang, type Seen } from './framing.ts';
 import { applyOps, type Op } from './ops.ts';
 import { cleanUp, cutOps, isFiller, playsOn, said, sentences, type Levels, type Said } from './script.ts';
@@ -115,7 +116,7 @@ export function take(p: Project, from: number, to: number, o: Making = {}, level
     // Music that went on in the long video ends softly here.
     if (c.type === 'audio' && songs.has(c.id) && clipEnd(c) === total && !c.fadeOut) out.fadeOut = Math.min(0.8, c.duration / q.fps / 4);
     if (!wide) return out; const { x: _, y: __, scale: ___, ...rest } = c.keyframes; if (fills(c)) return { ...out, x: 0, y: 0, scale: 1, fit: 'blur', keyframes: rest };
-    if (c.type === 'text') { const { x: _a, ...keep } = c.keyframes; return { ...out, x: 0, y: Math.max(-0.34, Math.min(0.34, c.y)), keyframes: keep }; } return out;
+    if (c.type === 'text') { const { x: _a, ...keep } = c.keyframes; return { ...out, x: 0, y: Math.max(-0.34, Math.min(LOW.text, c.y)), keyframes: keep }; } return out;
   };
   q = { ...q, ...emptyProject(o.name ?? p.name), ...(wide ? TALL : { width: p.width, height: p.height }), fps: p.fps, background: p.background, extensions: p.extensions, media: q.media.filter(m => used.has(m.id)), tracks: q.tracks.filter((t, i) => !i || t.clips.length).map(t => ({ ...t, clips: t.clips.map(tidy) })) };
   q.media = q.media.map(({ words, heard, ...m }) => ({ ...m, ...around(q, m.id, words, heard) }));

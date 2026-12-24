@@ -1,4 +1,5 @@
 import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
+import { LOW } from './cover.ts';
 import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader, type TextStyle } from './registry.ts';
@@ -154,8 +155,13 @@ function addTrack(p: Project, kind: Track['kind'], id = newId(kind === 'audio' ?
 
 export function defaultParams(def: ShaderDef): Record<string, ParamValue> { return Object.fromEntries(def.params.map(q => [q.name, q.default])); }
 
-/** Where a style puts its text. The apps for vertical videos cover the lowest part of the picture with their own buttons. */
-const spot = (p: Project, s: TextStyle) => (s.words && p.height > p.width * 1.2 ? Math.min(s.y!, 0.22) : s.y!);
+/** Where a style puts its text. */
+const spot = (p: Project, s: TextStyle) => (p.height > p.width * 1.2 ? Math.min(s.y!, s.words ? LOW.captions : LOW.text) : s.y!);
+/** Text that is still where its style put it goes where that style puts it in the new shape. */
+function settle(p: Project, q: Project, c: Clip): Clip {
+  const all = c.text && !c.keyframes.y ? TEXT_STYLES.filter(s => s.y !== undefined && spot(p, s) === c.y) : []; if (!all.length) return c;
+  const own = all.find(s => Object.entries(s.text).every(([k, v]) => c.text![k as keyof TextProps] === v)) ?? all[0]; return { ...c, y: spot(q, own) };
+}
 function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   const c = { ...clip };
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) if (s[k] !== undefined) c[k] = num(s[k], k, ...LIMITS[k]);
@@ -463,10 +469,11 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       if (o.width !== undefined) q.width = Math.round(num(o.width, 'width', 16, 7680) / 2) * 2;
       if (o.height !== undefined) q.height = Math.round(num(o.height, 'height', 16, 7680) / 2) * 2;
       if (o.background !== undefined) q.background = color(o.background, 'background');
+      if (q.width !== p.width || q.height !== p.height) q.tracks = p.tracks.map(t => ({ ...t, clips: t.clips.map(c => settle(p, q, c)) }));
       if (o.fps !== undefined && o.fps !== p.fps) {
         q.fps = num(o.fps, 'fps', 1, 120); const k = q.fps / p.fps;
         // Round both edges, not the length, so clips that touched still touch.
-        q.tracks = p.tracks.map(t => ({ ...t, clips: t.clips.map(c => { const s = Math.round(c.start * k); return { ...c, start: s, duration: Math.max(1, Math.round(clipEnd(c) * k) - s) }; }) }));
+        q.tracks = q.tracks.map(t => ({ ...t, clips: t.clips.map(c => { const s = Math.round(c.start * k); return { ...c, start: s, duration: Math.max(1, Math.round(clipEnd(c) * k) - s) }; }) }));
       }
       return done(q);
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cuesFromWords } from '../src/core/captions.ts';
+import type { Op } from '../src/core/ops.ts';
 import { writeCaption } from '../src/core/script.ts';
 import type { Project, Word } from '../src/core/types.ts';
 import { base, clip, run, sane } from './helpers.ts';
@@ -41,6 +42,12 @@ describe('captions on the timeline', () => {
   it('stay above the buttons of the apps in vertical videos, and where they were put by hand', () => {
     expect(caps(made)[0].y).toBe(0.34); const tall = run(p, { op: 'setProject', width: 1080, height: 1920 }, { op: 'addCaptions', words: speak('one two') }); expect(caps(tall)[0].y).toBe(0.22);
     const id = caps(made)[0].id; expect(clip(run(made, { op: 'updateClips', clips: [id], set: { textStyle: 'caption-one' } }), id).y).toBe(0); expect(clip(run(made, { op: 'updateClips', clips: [id], set: { y: 0.1 } }, { op: 'updateClips', clips: [id], set: { textStyle: 'caption-one' } }), id).y).toBe(0.1);
+  });
+  it('go where they belong when the shape changes, unless somebody moved them', () => {
+    const tall: Op = { op: 'setProject', width: 1080, height: 1920 }, wide: Op = { op: 'setProject', width: 1920, height: 1080 }, id = caps(made)[0].id, q = run(made, tall); expect(caps(q).map(c => c.y)).toEqual([0.22, 0.22, 0.22]); expect(caps(run(q, wide))[0].y).toBe(0.34);
+    const film = run(made, { op: 'updateClips', clips: [id], set: { textStyle: 'caption-film' } }, tall); expect(clip(film, id).y).toBe(0.22); expect(clip(run(film, wide), id).y).toBe(0.39);
+    expect(clip(run(made, { op: 'updateClips', clips: [id], set: { y: -0.1 } }, tall), id).y).toBe(-0.1); expect(clip(run(made, { op: 'setKeyframes', clip: id, prop: 'y', keys: [{ t: 0, v: 0.34 }, { t: 0.5, v: 0 }] }, tall), id).y).toBe(0.34);
+    const name = run(made, { op: 'addClip', id: 'name', type: 'text', textStyle: 'lower-third', text: 'Asha', at: 0, duration: 2 }, tall); expect(clip(name, 'name').y).toBe(0.1);
   });
   it('written differently correct the words of the file', () => {
     const word = (q: Project) => q.media[0].words!.map(w => w.text).join(' '), id = caps(made)[2].id, edit = (text: string) => run(made, ...writeCaption(made, id, text)); expect(texts(made)[2]).toBe('how to cut a video.');
