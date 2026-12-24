@@ -3,7 +3,7 @@ import { Swatch } from './color.tsx';
 import type { Job, Question } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { nice } from './keys.ts';
-import { Picker, Pop, type Option } from './pop.tsx';
+import { Picker, type Option } from './pop.tsx';
 
 export function IconButton({ icon, label, onClick, on, disabled, keys, className = '' }: { icon: string; label: string; onClick: () => void; on?: boolean; disabled?: boolean; keys?: string; className?: string }) {
   return <button type="button" className={`ib ${on ? 'on' : ''} ${className}`} aria-label={label} aria-pressed={on} title={keys ? `${label}  (${nice(keys)})` : label} disabled={disabled} onClick={onClick}><Icon name={icon} /></button>;
@@ -49,12 +49,6 @@ export function Modal({ title, onClose, children, wide, small, locked, className
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus({ focusVisible: false } as FocusOptions); }, []);
   return <dialog ref={ref} className={`modal ${wide ? 'wide' : small ? 'small' : ''} ${className}`} aria-label={title} onCancel={e => { if (locked) { e.preventDefault(); locked(); } }} onClose={() => { if (locked) { ref.current!.showModal(); locked(); } else onClose(); }} onPointerDown={e => { if (e.target === ref.current && !locked) ref.current!.close(); }}><header><h2>{title}</h2>{!locked && <IconButton icon="close" label="Close" onClick={() => ref.current!.close()} />}</header><div className="modal-body">{children}</div></dialog>;
-}
-
-/** A button that opens a panel with anything in it. */
-export function Menu({ label, name, children }: { label: ReactNode; name: string; children: (close: () => void) => ReactNode }) {
-  const [open, set] = useState(false), ref = useRef<HTMLButtonElement>(null), close = () => set(false);
-  return <><button type="button" ref={ref} className="menu-btn" aria-label={name} title={name} aria-expanded={open} onClick={() => set(!open)}>{label}<Icon name="down" size={12} /></button>{open && <Pop at={ref.current!} onClose={close} className="menu-list" role="dialog" aria-label={name}>{children(close)}</Pop>}</>;
 }
 
 /** Asks before something that cannot be undone. See Editor.ask. */

@@ -103,14 +103,12 @@ export async function keep(list: Pick[], o: Making, tell: (made: { project: Proj
   });
 }
 
-/** Opens another project. The one that is open is saved first. */
-export async function open(q: Project): Promise<boolean> { await ed.save(); return ed.load(q); }
 const failed = (e: Error) => { if (e.message !== 'Cancelled') ed.toast(e.message, true); };
 /** Opens a short to change it. It is made first when it does not exist yet. */
 export function edit(p: Pick): void {
-  const known = own(p)?.project; if (known) return void open(known);
+  const known = own(p)?.project; if (known) return void ed.open(known);
   const here = ed.history; let made: Project | undefined;
-  work(p, `Making "${p.title}"`, async q => { await store.saveProject(q); made = q; return 'Made'; }).promise.then(() => { if (ed.history === here) void open(made!); else ed.toast(`"${made!.name}" is ready.`, false, { label: 'Open', run: () => void open(made!) }); }, failed);
+  work(p, `Making "${p.title}"`, async q => { await store.saveProject(q); made = q; return 'Made'; }).promise.then(() => { if (ed.history === here) void ed.open(made!); else ed.toast(`"${made!.name}" is ready.`, false, { label: 'Open', run: () => void ed.open(made!) }); }, failed);
 }
 /** Saves these one after the other, and says once how it went. */
 export async function saveAll(list: Pick[]) {
@@ -118,4 +116,4 @@ export async function saveAll(list: Pick[]) {
   if (bad.length) ed.toast(bad[0].message, true); if (!done.length) return; const [one] = done; ed.toast(list.length === 1 ? `${one.made!.name} is in your downloads.` : `${done.length}${done.length < list.length ? ` of ${list.length}` : ''} shorts are in your downloads.`, false, list.length === 1 ? { label: 'Watch', run: () => ed.watch(one.made!) } : undefined);
 }
 /** From a short back to the video it was made of. */
-export async function back() { const s = ed.project.short && (await store.loadProject(ed.project.short.of)); if (!s) return ed.toast('The video this was made from has been deleted.', true); if (await open(s.project)) ed.set({ lib: 'shorts' }); }
+export async function back() { const s = ed.project.short && (await store.loadProject(ed.project.short.of)); if (!s) return ed.toast('The video this was made from has been deleted.', true); if (await ed.open(s.project)) ed.set({ lib: 'shorts' }); }

@@ -4,12 +4,15 @@ import { clipEnd, newId, projectFrames, type Clip, type ShaderKind } from '../co
 import { ed } from './editor.ts';
 import { croppable } from './faces/faces.ts';
 import { follow } from './faces/Follow.tsx';
+import { isBackup, openBackup } from './projects/backup.ts';
 
 export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt';
 export function chooseFiles(accept = ACCEPT, multiple = true): Promise<File[]> {
   return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.accept = accept; i.oncancel = () => ok([]); i.onchange = () => ok([...i.files!]); i.click(); });
 }
-export async function pickFiles(o: Parameters<typeof ed.addFiles>[1] = {}) { const list = await chooseFiles(); if (list.length) await ed.addFiles(list.map(file => ({ name: file.name, file })), o); }
+/** Files from outside. A backup opens as a project, everything else goes into the library. */
+export function bring(files: File[], o: Parameters<typeof ed.addFiles>[1] = {}) { const backup = files.find(f => isBackup(f.name)), rest = files.filter(f => !isBackup(f.name)); if (backup) openBackup(backup); if (rest.length) void ed.addFiles(rest.map(file => ({ name: file.name, file })), o); }
+export async function pickFiles(o: Parameters<typeof ed.addFiles>[1] = {}) { bring(await chooseFiles(), o); }
 export async function loadSample() {
   const [m] = await ed.addFiles([{ name: 'Night market loop.wav', file: new File([sampleMusic()], 'loop.wav', { type: 'audio/wav' }) }], { place: false });
   ed.do(sampleOps(m?.id), 'Open the sample'); ed.seek(Math.round(ed.project.fps * 1.6));

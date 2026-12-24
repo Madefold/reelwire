@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { dragging } from './actions.ts';
+import { bring, dragging } from './actions.ts';
 import { HOSTED, NAMES, agent } from './agent/link.ts';
-import { Ask, Copy, IconButton, Menu, Modal } from './controls.tsx';
+import { Ask, Copy, IconButton, Modal } from './controls.tsx';
 import { ed, useEd } from './editor.ts';
 import { Export, Watch } from './Export.tsx';
 import { busy, lastExport } from './exporting.ts';
 import { Icon } from './icons.tsx';
 import { byKeyboard, nice } from './keys.ts';
 import { Library } from './Library.tsx';
+import { Projects } from './projects/Projects.tsx';
 import { Record } from './record/Record.tsx';
 import { recorder } from './record/recorder.ts';
 import { script } from './script/state.ts';
@@ -15,7 +16,6 @@ import { back } from './shorts/shorts.ts';
 import { useSource } from './shorts/Shorts.tsx';
 import { Side } from './Side.tsx';
 import { Stage } from './Stage.tsx';
-import * as store from './storage.ts';
 import { clipsIn, onCopy, paste, toCut, trimTo } from './timeline/clips.ts';
 import { Timeline } from './timeline/Timeline.tsx';
 
@@ -39,7 +39,7 @@ export function App() {
     };
     const open = () => !!document.querySelector('dialog[open]');
     const copied = (p: ClipboardEvent) => { if (!open() && !typing(p.target)) onCopy(p); };
-    const pasted = (p: ClipboardEvent) => { if (open() || typing(p.target)) return; const f = [...(p.clipboardData?.files ?? [])], clips = clipsIn(p); if (clips) { p.preventDefault(); void paste(clips).catch((e: Error) => ed.toast(e.message, true)); } else if (f.length) void ed.addFiles(f.map(x => ({ name: x.name, file: x }))); };
+    const pasted = (p: ClipboardEvent) => { if (open() || typing(p.target)) return; const f = [...(p.clipboardData?.files ?? [])], clips = clipsIn(p); if (clips) { p.preventDefault(); void paste(clips).catch((e: Error) => ed.toast(e.message, true)); } else if (f.length) bring(f); };
     const leave = () => { void ed.save(); }, seen = () => { if (document.visibilityState === 'hidden') void ed.save(); else agent.focus(); }, dropped = () => { depth.current = 0; setOver(false); };
     const closing = (b: BeforeUnloadEvent) => { if (busy() || recorder.busy) b.preventDefault(); };
     addEventListener('keydown', key); addEventListener('copy', copied); addEventListener('cut', copied); addEventListener('paste', pasted); addEventListener('pagehide', leave); addEventListener('beforeunload', closing); document.addEventListener('visibilitychange', seen); addEventListener('focus', seen); addEventListener('reelwire:dropped', dropped);
@@ -49,12 +49,12 @@ export function App() {
   const resize = (ev: React.PointerEvent) => { ev.preventDefault(); const y = ev.clientY, h = height; let now = h; const m = (q: PointerEvent) => { now = Math.max(170, Math.min(innerHeight - 330, h + y - q.clientY)); setHeight(now); }, up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); localStorage.setItem('reelwire.timeline', String(now)); }; addEventListener('pointermove', m); addEventListener('pointerup', up); };
   return (
     <div className="app" data-lib={e.lib} style={{ '--tl': `${height}px` } as React.CSSProperties} onDragEnter={d => { if (files(d)) { depth.current++; setOver(true); } }} onDragLeave={d => { if (files(d) && --depth.current <= 0) { depth.current = 0; setOver(false); } }} onDragOver={d => { if (files(d)) d.preventDefault(); }}
-      onDrop={d => { if (!files(d)) return; d.preventDefault(); depth.current = 0; setOver(false); void ed.addFiles([...d.dataTransfer.files].map(f => ({ name: f.name, file: f }))); }}>
+      onDrop={d => { if (!files(d)) return; d.preventDefault(); depth.current = 0; setOver(false); bring([...d.dataTransfer.files]); }}>
       <TopBar /><Library /><Stage /><Side />
       <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline />
       {over && <div className="dropping"><b>Drop to import</b><span>Drop on the timeline to place it there</span></div>}
       <div className="toasts" role="status">{e.toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><span>{t.text}</span>{t.action && <button type="button" className="act" onClick={() => { t.action!.run(); e.dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Dismiss" onClick={() => e.dismiss(t.id)}><Icon name="close" size={13} /></button></div>)}</div>
-      {e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
+      {e.dialog === 'projects' && <Projects />}{e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
     </div>
   );
 }
@@ -64,7 +64,7 @@ function TopBar() {
   return (
     <header className="top">
       <span className="brand"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="22" height="22" />Reelwire</span>
-      <ProjectMenu />
+      <Path />
       <span className="grow" />
       <IconButton icon="undo" label={h.past.length ? `Undo: ${h.past.at(-1)!.label}` : 'Undo'} keys="Ctrl+Z" disabled={!h.past.length} onClick={() => e.undo()} /><IconButton icon="redo" label={h.future.length ? `Redo: ${h.future.at(-1)!.label}` : 'Redo'} keys="Ctrl+Shift+Z" disabled={!h.future.length} onClick={() => e.redo()} />
       <button type="button" className={`status ${on ? (agent.run || n || agent.working ? 'live' : 'ready') : 'off'}`} onClick={() => e.set({ dialog: 'connect' })}><i />{!on ? 'Connect agents' : agent.run ? `${NAMES[agent.provider]} is working` : n ? `${agent.agents[0].name} connected` : agent.providers?.[agent.provider].installed ? `${NAMES[agent.provider]} ready` : 'Connect agents'}</button>
@@ -72,15 +72,13 @@ function TopBar() {
     </header>
   );
 }
-function ProjectMenu() {
-  const e = useEd(), [name, set] = useState(e.project.name), [list, setList] = useState<store.Saved[]>([]), source = useSource();
+/** Where this project belongs, and its name. */
+function Path() {
+  const e = useEd(), [name, set] = useState(e.project.name), source = useSource();
   useEffect(() => set(e.project.name), [e.project.name]);
-  return <div className="project">{source && <IconButton icon="back" label={`Back to ${source.name}`} onClick={() => void back()} />}<input aria-label="Project name" value={name} size={Math.max(8, Math.min(34, name.length))} onChange={x => set(x.target.value)} onBlur={() => { if (name.trim() && name !== e.project.name) e.do([{ op: 'setProject', name: name.trim() }], 'Rename project'); else set(e.project.name); }} onKeyDown={x => { if (x.key === 'Enter') x.currentTarget.blur(); }} />
-    <Menu label={null} name="Projects">{close => <Projects close={close} list={list} load={() => void store.listProjects().then(setList)} />}</Menu></div>;
-}
-function Projects({ close, list, load }: { close: () => void; list: store.Saved[]; load: () => void }) {
-  const e = useEd(); useEffect(() => { void e.save().then(load); }, []);
-  return <><button type="button" onClick={() => { close(); void e.create(); }}><Icon name="plus" />New project</button><hr />{list.map(s => <div className="saved" key={s.id}><button type="button" className={s.id === e.project.id ? 'on' : ''} onClick={() => { close(); if (s.id !== e.project.id) void e.save().then(() => e.load(s.project)); }}>{s.project.short && <Icon name="shorts" />}<span>{s.name}</span><em>{new Date(s.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</em></button>{s.id !== e.project.id && <IconButton icon="trash" label={`Delete ${s.name}`} onClick={() => { close(); void ed.ask({ title: `Delete "${s.name}"?`, text: 'This cannot be undone. Your own video files stay where they are.', action: 'Delete', bad: true }).then(yes => { if (yes) void store.removeProject(s.id).then(() => store.sweepMedia(ed.project.media.map(m => m.id))).then(() => { load(); ed.toast(`"${s.name}" was deleted.`); }); }); }} />}</div>)}{!list.length && <p className="note">Projects save by themselves in this browser.</p>}</>;
+  return <nav className="path" aria-label="Project"><button type="button" title="All your projects" onClick={() => e.set({ dialog: 'projects' })}><Icon name="folder" /><span>Projects</span></button><i>/</i>
+    {source && <><button type="button" className="of" aria-label={`Back to ${source.name}`} title={`Back to ${source.name}`} onClick={() => void back()}><span>{source.name}</span></button><i>/</i></>}
+    <input aria-label="Project name" value={name} size={Math.max(8, Math.min(34, name.length))} onChange={x => set(x.target.value)} onBlur={() => { if (name.trim() && name !== e.project.name) e.do([{ op: 'setProject', name: name.trim() }], 'Rename project'); else set(e.project.name); }} onKeyDown={x => { if (x.key === 'Enter') x.currentTarget.blur(); }} /></nav>;
 }
 
 /** A hosted page has to be let in from the visitor's side, by them starting Reelwire for this address. */

@@ -18,10 +18,10 @@ export interface Toast { id: number; text: string; bad?: boolean; action?: { lab
 export interface Question { title: string; text?: string; action: string; /** What saying no is called. */ no?: string; bad?: boolean; answer: (yes: boolean) => void }
 /** A finished export, ready to be watched or saved again. */
 export interface Made { name: string; url: string; result: ExportResult }
-export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces' | 'short'; label: string; done: number; /** What is going on now, when it has several steps. */ doing?: string; note?: string; /** What it works on, for whoever shows it. */ about?: string; /** It goes on when another project is opened. */ stays?: boolean; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
+export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces' | 'short' | 'backup'; label: string; done: number; /** What is going on now, when it has several steps. */ doing?: string; note?: string; /** What it works on, for whoever shows it. */ about?: string; /** It goes on when another project is opened. */ stays?: boolean; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'script' | 'shorts' | 'text' | 'transitions' | 'effects' | 'captions';
-export type Dialog = 'export' | 'record' | 'connect' | 'keys' | 'watch' | null;
+export type Dialog = 'projects' | 'export' | 'record' | 'connect' | 'keys' | 'watch' | null;
 
 /** All editor state outside React. Components read slices of it with useEd. */
 export class Editor {
@@ -165,6 +165,10 @@ export class Editor {
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
     void this.view.call('project', lean(p), 0); if (this.back) void this.back.call('project', lean(p)); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
+  /** True while no other tab has this project open. */
+  async free(id: string): Promise<boolean> { return !navigator.locks || this.held === id || navigator.locks.request(`reelwire:${id}`, { ifAvailable: true }, l => !!l); }
+  /** Opens another project. The one that is open is saved first. False when another tab has it open. */
+  async open(p: Project): Promise<boolean> { await this.save(); return this.load(p); }
   async create(name?: string) { await this.save(); await this.load(emptyProject(name)); void store.sweepMedia([]); }
   /** Files that do not belong to the open project. They stay as long as somebody works with them. */
   private lent = new Set<string>();

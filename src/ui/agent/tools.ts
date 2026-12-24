@@ -9,7 +9,7 @@ import { ed, type Job } from '../editor.ts';
 import { croppable, followFaces } from '../faces/faces.ts';
 import { SUBTITLES, addSubtitles } from '../importing.ts';
 import { script } from '../script/state.ts';
-import { keep, making, open, own, parts, recall, seconds } from '../shorts/shorts.ts';
+import { keep, making, own, parts, recall, seconds } from '../shorts/shorts.ts';
 import { transcribe } from '../speech/speech.ts';
 import { dropMedia, listProjects, loadProject, saveProject, storeMedia } from '../storage.ts';
 
@@ -93,7 +93,7 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
       await ed.save(); const here = ed.project.id;
       if (a.action === 'new') { await ed.create(a.name && String(a.name).slice(0, 80)); return say(`Opened a new empty project: ${brief(ed.project)}. The last one was saved.`); }
       if (a.action === 'duplicate') { const q = copyOf((await other(a.project)) ?? ed.project, a.name && String(a.name).slice(0, 80)); await saveProject(q); return say(`Copied to ${brief(q)}. It is not open yet; projects with action open shows it.`); }
-      if (a.action === 'open') { if (!a.project) throw new Error('Which project? Give its id, from action list.'); const q = await other(a.project); if (q && !(await open(q))) throw new Error(`"${q.name}" is open in another tab. Ask the user to close it there.`); return say(`${brief(ed.project)} is open now.`); }
+      if (a.action === 'open') { if (!a.project) throw new Error('Which project? Give its id, from action list.'); const q = await other(a.project); if (q && !(await ed.open(q))) throw new Error(`"${q.name}" is open in another tab. Ask the user to close it there.`); return say(`${brief(ed.project)} is open now.`); }
       const all = await listProjects(); return say(all.map(s => `${brief(s.project)}, changed ${new Date(s.updated).toLocaleString('sv').slice(0, 16)}${s.id === here ? ', open now' : ''}${s.project.short ? `, a short of [${s.project.short.of}]` : ''}`).join('\n') || 'Only the project that is open, and it is empty.');
     }
     case 'catalog': return say(describeCatalog(ed.project));
