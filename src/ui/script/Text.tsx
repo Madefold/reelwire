@@ -63,11 +63,17 @@ export function Text({ gone, kept }: { gone: Cut[]; kept: Cut[] }) {
     else if (k === 'Delete' || k === 'Backspace') { if (!tidy) script.remove(); } else if (k === 'Enter' && held) script.drop(); else if ((k === 'Enter' || k === 'F2') && script.runs.length) script.fix(); else if (k === 'Escape' && (held || script.runs.length || tidy)) { if (held) script.letGo(); else if (tidy) script.stop(); else script.choose([]); } else hit = false;
     if (hit) { ev.preventDefault(); ev.stopPropagation(); }
   };
-  const copy = (ev: React.ClipboardEvent) => { if (ev.target instanceof HTMLInputElement) return ev.stopPropagation(); if (!script.runs.length) return; ev.preventDefault(); ev.stopPropagation(); ev.clipboardData.setData('text/plain', script.text); if (ev.type === 'cut' && !tidy) script.hold(); };
-  const paste = (ev: React.ClipboardEvent) => { if (ev.target instanceof HTMLInputElement) return ev.stopPropagation(); if (!script.moving) return; ev.preventDefault(); ev.stopPropagation(); script.drop(); };
+  useEffect(() => {
+    // Chrome sends these to what has the focus, Firefox to the page, so they are caught there.
+    const kinds = ['copy', 'cut', 'paste'] as const, on = (ev: ClipboardEvent) => {
+      if (document.activeElement !== root.current || !(ev.type === 'paste' ? script.moving : script.runs.length)) return; ev.preventDefault(); ev.stopPropagation();
+      if (ev.type === 'paste') return script.drop(); ev.clipboardData?.setData('text/plain', script.text); if (ev.type === 'cut' && !script.tidy) script.hold();
+    };
+    for (const k of kinds) document.addEventListener(k, on, true); return () => { for (const k of kinds) document.removeEventListener(k, on, true); };
+  }, []);
   const context = (ev: React.MouseEvent) => { ev.preventDefault(); const w = at(ev.clientX, ev.clientY); if (!w || tidy) return; if (!script.runs.some(([a, b]) => w.i >= a && w.i <= b)) script.to(w.i); ask({ x: ev.clientX, y: ev.clientY }); };
   const one = script.runs.length === 1, seen = new Map<string, number>(), id = (w: Said) => { const k = `${w.media}:${w.i}`, n = seen.get(k) ?? 0; seen.set(k, n + 1); return `${k}:${n}`; };
-  return <div ref={root} className={`words ${script.moving ? 'moving' : ''}`} role="textbox" aria-multiline="true" aria-readonly="true" aria-label="Script" tabIndex={0} onPointerDown={down} onPointerMove={ev => { const w = script.moving && !ev.buttons && at(ev.clientX, ev.clientY); if (w) script.aim(w); }} onKeyDown={key} onCopy={copy} onCut={copy} onPaste={paste} onContextMenu={context} onWheel={() => { still.current = performance.now(); }}
+  return <div ref={root} className={`words ${script.moving ? 'moving' : ''}`} role="textbox" aria-multiline="true" aria-readonly="true" aria-label="Script" tabIndex={0} onPointerDown={down} onPointerMove={ev => { const w = script.moving && !ev.buttons && at(ev.clientX, ev.clientY); if (w) script.aim(w); }} onKeyDown={key} onContextMenu={context} onWheel={() => { still.current = performance.now(); }}
     onDoubleClick={ev => { if (!tidy && (ev.target as Element).closest('[data-w]')) script.fix(); }} onClick={ev => { const f = (ev.target as Element).closest<HTMLElement>('[data-find]'); if (f) return script.flip(f.dataset.find!); if ((ev.nativeEvent as PointerEvent).pointerType !== 'touch' || (ev.target as Element).closest('button, input')) return; const w = at(ev.clientX, ev.clientY); if (!w) return; if (script.moving) { script.aim(w); script.drop(); } else if (tidy) script.go(w.i); else script.to(w.i); }}>
     {groups.map(([a, b], g) => <Paragraph key={id(words[a])} words={words.slice(a, b)} from={a} fps={fps} finds={finds[g]} fixing={script.fixing && script.fixing[0] >= a && script.fixing[0] < b ? [script.fixing[0] - a, Math.min(b, script.fixing[1] + 1) - 1 - a] : null} />)}
     {script.moving && <i ref={caret} className="caret" />}

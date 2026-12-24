@@ -17,13 +17,14 @@ function hold(): Held | null {
   const files = new Set(clips.map(c => c.clip.mediaId)), looks = new Set(clips.flatMap(({ clip: c }) => [...c.effects.map(e => `effect ${e.type}`), `transition ${c.transition?.type}`, `generator ${c.generator?.type}`]));
   return { fps: p.fps, clips, media: p.media.filter(m => files.has(m.id)), extensions: p.extensions.filter(x => looks.has(`${x.kind} ${x.id}`)) };
 }
+const words = (h: Held) => h.clips.map(({ clip: c }) => c.text?.content ?? c.name).join('\n');
 /** Goes through the browser's clipboard, so clips can be pasted in another tab, and whatever was copied last is what gets pasted. */
 export function onCopy(e: ClipboardEvent) {
   if (getSelection()?.toString()) return; const h = hold(); if (!h) return; held = h; e.preventDefault();
-  e.clipboardData?.setData(CLIPS, JSON.stringify(h)); e.clipboardData?.setData('text/plain', h.clips.map(({ clip: c }) => c.text?.content ?? c.name).join('\n')); if (e.type === 'cut') ed.remove(false, 'Cut');
+  e.clipboardData?.setData(CLIPS, JSON.stringify(h)); e.clipboardData?.setData('text/plain', words(h)); if (e.type === 'cut') ed.remove(false, 'Cut');
 }
-/** Clips in the clipboard, or null when something else was copied after them. */
-export function clipsIn(e: ClipboardEvent): Held | null { const s = e.clipboardData?.getData(CLIPS); if (s) try { return JSON.parse(s) as Held; } catch { /* written by something else */ } return e.clipboardData?.types.length ? null : held; }
+/** Clips in the clipboard, or null when something else was copied after them. Some clipboards keep nothing but the text. */
+export function clipsIn(e: ClipboardEvent): Held | null { const d = e.clipboardData, s = d?.getData(CLIPS); if (s) try { return JSON.parse(s) as Held; } catch { /* written by something else */ } return !d?.types.length || (held && d.getData('text/plain') === words(held)) ? held : null; }
 /** From a menu. The browser only lets a page write to the clipboard while it handles a copy, so one is asked for. */
 export function copy(cut = false) { held = hold(); const before = ed.history.project; document.execCommand(cut ? 'cut' : 'copy'); if (cut && held && ed.history.project === before) ed.remove(false, 'Cut'); }
 
