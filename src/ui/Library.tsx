@@ -33,7 +33,7 @@ function MediaTab() {
       {e.importing > 0 && <p className="note" role="status">Reading files</p>}
       <div className="media-grid">{p.media.map(m => (
         <div key={m.id} className={`media ${m.kind} ${e.missing.has(m.id) ? 'lost' : ''}`} {...drag({ kind: 'media', id: m.id })} title={`${m.name}\nDrag to the timeline, or click + to add it to the end`}>
-          <div className="thumb">{e.strips.get(m.id)?.length ? <Bitmap image={e.strips.get(m.id)![Math.floor(e.strips.get(m.id)!.length / 3)]} /> : <Icon name={m.kind === 'audio' ? 'wave' : 'media'} size={22} />}{m.duration > 0 && <i>{timecode(Math.round(m.duration * p.fps), p.fps).slice(0, 5)}</i>}{used.has(m.id) && <em title="Used in the timeline"><Icon name="check" size={10} /></em>}</div>
+          <div className="thumb">{e.strips.get(m.id)?.length ? <Bitmap image={e.strips.get(m.id)![Math.floor(e.strips.get(m.id)!.length / 3)]} /> : <Icon name={m.kind === 'audio' ? 'wave' : 'media'} size={22} />}{m.duration > 0 && <i>{timecode(Math.max(1, Math.round(m.duration)) * p.fps, p.fps).slice(0, 5)}</i>}{used.has(m.id) && <em title="Used in the timeline"><Icon name="check" size={10} /></em>}</div>
           <span>{m.name}</span>
           <div className="over"><IconButton icon="plus" label={`Add ${m.name} to the timeline`} onClick={() => addItem({ kind: 'media', id: m.id })} /><IconButton icon="trash" label={`Remove ${m.name}`} onClick={() => { ed.do([{ op: 'removeMedia', media: m.id }], `Remove ${m.name}`); }} /></div>
         </div>))}</div>
