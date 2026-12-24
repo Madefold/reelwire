@@ -1,6 +1,6 @@
 # Reelwire: research, architecture and roadmap
 
-*22 December 2026. "Reelwire" is a working name. Sections 1 to 9 were written before any code. Section 10, added the same day after the MVP was built, checks the plan against the result.*
+*22 December 2026. "Reelwire" is a working name. Sections 1 to 9 were written before any code. Section 10, added the same day after the MVP was built, checks the plan against the result. Section 11, from 24 December, says what came after it and why it is built that way.*
 
 **The idea:** a free, open-source video editor that opens in a browser tab, and that Claude Code or Codex can drive while you watch. The AI is never inside the editor. The editor is a tool that your agent uses.
 
@@ -172,8 +172,8 @@ Rules that keep it honest:
 | Phase | Goal | Contents |
 |---|---|---|
 | **1. MVP** | One person and one agent finish a real video | Everything in section 7 |
-| **2. Launch** | Strangers can use it | Hosted site, npm package, Claude and Codex plugins published, Firefox and Safari passes, crash recovery |
-| **3. Creator depth** | Replace CapCut for short-form | Transcript editing, auto-reframe, more templates, pitch-preserving speed, masks, chroma key polish, proxies for 4K |
+| **2. Launch** | Strangers can use it | Done: hosted site, crash recovery, help, phones, use without a connection. Open: npm package, Claude and Codex plugins published, Firefox and Safari passes |
+| **3. Creator depth** | Replace CapCut for short-form | Done: transcript editing, shorts, auto-reframe, pitch-preserving speed, masks, noise removal, recorder. Open: more templates, chroma key polish, proxies for 4K |
 | **4. Ecosystem** | Others extend it | Extension packs from GitHub, a gallery, reusable agent workflows ("podcast to shorts") |
 | **5. Scale** | Beyond one tab | Headless batch rendering, desktop app, optional WebGPU or Rust renderer where profiling justifies it |
 
@@ -184,7 +184,7 @@ Rules that keep it honest:
 | Crowded field | Compete on onboarding, agent vision and speed. Re-check after launch whether any of the three really wins users |
 | Browsers differ in codecs | Test for each capability at start, say clearly what is missing, prefer paths that work everywhere |
 | Agents make poor cuts | They must look at frames after editing; every agent change is one labelled undo step |
-| Agent-written shaders hang the GPU | They run only in WebGL; handle context loss by dropping the last effect added (not built yet, see section 10) |
+| Agent-written shaders hang the GPU | They run only in WebGL, and are switched off when the graphics stop twice (see section 11) |
 | Large 4K files | Preview renders at screen size now; proxies in phase 3 |
 
 ## 10. After building the MVP
@@ -217,7 +217,7 @@ Both testers were AI agents given a to-do list and a screen, not the code. The f
 | Edit, cut, title and caption a real video | Claude Code cut silences from a 75 s narration and added 36 word-highlighted captions in one request |
 | Repeat work over many files | Claude Code cut, titled and exported three videos in one request, in 71 s. The files were checked for length, leftover silence and content |
 | Write a workflow | It saved its steps as a reusable file. A tidied version ships as `plugin/skills/batch-edit` |
-| Add transitions, effects, animation, layers, audio and shaders | All 14 tools pass through MCP, including a shader that failed to compile and was then corrected |
+| Add transitions, effects, animation, layers, audio and shaders | All 14 tools of that day pass through MCP, including a shader that failed to compile and was then corrected |
 
 ### Where the plan changed
 
@@ -226,15 +226,47 @@ Both testers were AI agents given a to-do list and a screen, not the code. The f
 - **Correcting a caption had to keep its word timing.** An agent had to choose between right spelling and highlighting until this was fixed.
 - **Codex passes no environment variables to its tools**, so the bridge now states everything it needs.
 
+## 11. What came after the MVP
+
+*24 December 2026.* The aim was to cover what people open CapCut for, without an account, a server, a paid service or an upload.
+
+### How the new parts are built
+
+| Part | Choice | Reason |
+|---|---|---|
+| Editing by text | The words belong to the media file, not to the clips. The script is worked out from the timeline each time | Cuts, copies and undo need no second set of rules, and a file is never listened to twice |
+| Speech | Whisper in three sizes: 80 MB for English, 250 MB for other languages, 135 MB for Hinglish. The language is found from the sound first | Small models write other languages badly, and everything was written down as English before |
+| Captions | Lines break where a thought ends, and are drawn by the same code as titles, in nine font families with every alphabet they have | Right-to-left and Indian scripts come out as they are written |
+| Following faces | YuNet, 230 KB, part of the app. Whoever moves the mouth is the one who talks | Works offline, and needs no second model |
+| Shorts | Parts are chosen by rules: whole sentences, a clear beginning, 15 to 60 s. Each becomes a project of its own | The long video stays as it is, and every short can still be edited |
+| Recorder | Written in pieces to the browser's own file system as MKV, which stays readable when it is cut off | A crash costs about a second, not the recording |
+| Noise | DeepFilterNet 3, a 9 MB download. Of four models measured on noisy speech, DPDFNet 2 cleans a little better, but this one cleans 41 seconds of sound per second on one thread instead of 4 | It works while the video plays, so nobody waits for it |
+| Loudness | Measured as in broadcasting (LUFS), with a limiter at the end | Clips match, and loud moments are turned down instead of being cut off |
+| Review | One list of checks in `src/core/review.ts`, used by the panel and by agents | Both see the same, and a repair is an ordinary edit with an undo |
+| Backups | One TAR file with the project and its footage, `.reelwire` | Opens on another computer, and without Reelwire too |
+| No connection | A service worker keeps all files of one version. The page comes from the network first | Always the newest version online, and a complete one offline |
+| Phones | The same editor, laid out again: the picture on top, the timeline or one panel below | One code base, and nothing is missing |
+
+### What was measured
+
+On a faster laptop than in section 2 (16 threads, 15 GB of memory), in Chrome without a window. Both columns come from this one.
+
+| | Before | Now |
+|---|---|---|
+| New pictures for 90 quick moves of the playhead through a 60 fps recording | 19 | 90 |
+| A file name shared by two projects | possible, one of 46,656 ids | one of about 10^14 |
+| A graphics crash | the preview stayed dead until the page was reloaded | the picture comes back by itself. If it happens again within a minute, or for good, custom effects are switched off, because one of them may be the reason |
+
 ### Not built yet
 
-- Recovery after a graphics crash. The editor asks for a reload; the work is saved, but a shader that caused the crash has to be removed by hand.
 - Firefox and Safari have not been tested.
-- There is no npm package yet. The code and a hosted copy went public on GitHub on 2026-12-23.
+- No npm package.
+- Animated GIFs are placed as still pictures.
+- Fonts of one's own.
 
 ### Next
 
-Phase 2 as planned, in this order: watch three new people use it (the script is in [FIRST-USER-TEST.md](FIRST-USER-TEST.md)), graphics crash recovery, smoother scrubbing of 60 fps recordings (small working copies), Firefox and Safari, then an npm package.
+Watch three new people use it (the script is in [FIRST-USER-TEST.md](FIRST-USER-TEST.md)), Firefox and Safari, then an npm package.
 
 ## Sources
 

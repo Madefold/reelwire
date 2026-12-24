@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { FIELDS } from '../src/core/checks.ts';
 import { FAULTS, ORDER } from '../src/core/review.ts';
@@ -17,3 +18,7 @@ it('agents are told about everything the review finds and repairs', () => {
   expect(FAULTS.filter(f => !description.includes(`${f}: `))).toEqual([]); expect(fix).toEqual(['all', ...ORDER]);
 });
 it('no description is cut off by Claude Code, which keeps the first 4,096 characters', () => { for (const t of TOOLS) expect(t.description.length, t.name).toBeLessThan(4096); });
+it('the README lists the same tools', () => {
+  const rows = readFileSync(new URL('../README.md', import.meta.url), 'utf8').matchAll(/^\| `(\w+)` \|/gm);
+  expect([...rows].map(m => m[1]).sort()).toEqual(TOOLS.map(t => t.name).sort());
+});
