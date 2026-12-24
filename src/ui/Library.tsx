@@ -74,29 +74,30 @@ function useThumbs(kind: 'effect' | 'transition' | 'generator', list: ShaderDef[
 }
 function Shaders({ kind }: { kind: 'effect' | 'transition' | 'generator' }) {
   const e = useEd(), list = listShaders(e.project, kind), thumbs = useThumbs(kind, list), c = kind === 'transition' ? cutNear() : null;
-  return <div className="tiles">{list.map(d => <button type="button" key={d.id} title={d.description} className={`${c?.transition?.type === d.id && e.selection.includes(c.id) ? 'on' : ''}`} {...drag({ kind, id: d.id } as Item)} onClick={() => applyShader(kind, d.id)}><Bitmap image={thumbs.get(d.id)} /><span>{d.name}</span>{d.author && <i title={`Made by ${d.author}`}>new</i>}</button>)}</div>;
+  return <div className="tiles">{list.map(d => {
+    const own = e.project.extensions.includes(d), tile = <button type="button" key={d.id} title={d.description} className={`${c?.transition?.type === d.id && e.selection.includes(c.id) ? 'on' : ''}`} {...drag({ kind, id: d.id } as Item)} onClick={() => applyShader(kind, d.id)}><Bitmap image={thumbs.get(d.id)} /><span>{d.name}</span>{own && <i title={d.author && d.author !== 'pack' ? `Made by ${d.author}` : 'Came with a pack'}>custom</i>}</button>;
+    return own ? <div key={d.id} className="media">{tile}<div className="over"><IconButton icon="trash" label={`Remove ${d.name}`} onClick={() => { ed.do([{ op: 'removeShader', kind, id: d.id }], `Remove ${d.name}`); }} /></div></div> : tile;
+  })}</div>;
 }
+/** A pack is one file with every effect, transition and background that a project brought itself. */
+const savePack = () => saveAs(new Blob([JSON.stringify(ed.project.extensions, null, 2)], { type: 'application/json' }), `${ed.project.name} effects.json`);
 function importPack() {
   const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
   input.onchange = async () => {
     const file = input.files?.[0]; if (!file) return;
     try {
-      const raw = JSON.parse(await file.text()), list: unknown[] = Array.isArray(raw) ? raw : [raw];
-      if (!list.length) throw new Error('That file has no effects or transitions in it.');
-      const ops: Op[] = [];
-      for (const item of list) {
-        const d = item as Partial<ShaderDef>;
-        if (!d || !['effect', 'transition', 'generator'].includes(String(d.kind)) || typeof d.id !== 'string' || typeof d.name !== 'string' || typeof d.glsl !== 'string') throw new Error('Invalid extension pack entry.');
-        const def: ShaderDef = { kind: d.kind!, id: d.id, name: d.name, description: d.description ?? '', glsl: d.glsl, author: d.author ?? 'pack', params: Array.isArray(d.params) ? d.params : [] };
-        const bad = await ed.work.call('check', def); if (bad) throw new Error(`"${def.name}" does not compile: ${bad}`);
-        ops.push({ op: 'defineShader', def });
+      const raw: unknown = await file.text().then(JSON.parse).catch(() => null), list = (Array.isArray(raw) ? raw : [raw]) as (Partial<ShaderDef> | null)[], ops: Op[] = [];
+      for (const d of list.length ? list : [null]) {
+        if (!d || !['effect', 'transition', 'generator'].includes(String(d.kind)) || [d.id, d.name, d.glsl].some(x => typeof x !== 'string')) throw new Error('There are no effects in this file. Choose one that was made with "Save pack".');
+        const def: ShaderDef = { kind: d.kind!, id: d.id!, name: d.name!, description: d.description ?? '', glsl: d.glsl!, author: d.author ?? 'pack', params: Array.isArray(d.params) ? d.params : [] }, bad = await ed.work.call('check', def);
+        if (bad) throw new Error(`"${def.name}" does not work: ${bad}`); ops.push({ op: 'defineShader', def });
       }
-      if (ed.do(ops, `Import ${ops.length} custom ${ops.length === 1 ? 'shader' : 'shaders'}`)) ed.toast(`Imported ${ops.length} custom ${ops.length === 1 ? 'extension' : 'extensions'}.`);
+      if (ed.do(ops, 'Import pack')) ed.toast(ops.length === 1 ? `Added "${list[0]!.name}"` : `Added ${ops.length} effects`);
     } catch (e) { ed.toast((e as Error).message, true); }
   };
   input.click();
 }
 function ShaderTab({ kind }: { kind: 'effect' | 'transition' }) {
-  const e = useEd(), t = kind === 'effect' ? ed.target() : cutNear(), custom = e.project.extensions.filter(x => x.kind === kind);
-  return <><p className="note">{kind === 'effect' ? (t ? <>Pick one for <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Pick one for the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{custom.length > 0 && <button type="button" className="btn small" onClick={() => saveAs(new Blob([JSON.stringify(custom, null, 2)], { type: 'application/json' }), `reelwire-${kind}s.json`)}>Save custom {kind}s</button>}</div></>;
+  const e = useEd(), t = kind === 'effect' ? ed.target() : cutNear();
+  return <><p className="note">{kind === 'effect' ? (t ? <>Pick one for <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Pick one for the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{e.project.extensions.length > 0 && <button type="button" className="btn small" title="Saves every custom effect, transition and background of this project in one file" onClick={savePack}>Save pack</button>}</div></>;
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { History } from '../core/history.ts';
 import { applyOps, type Op, type OpError } from '../core/ops.ts';
+import { withoutOwn } from '../core/registry.ts';
 import { speech } from '../core/sound.ts';
 import { clipEnd, emptyProject, findClip, projectFrames, type Clip, type Media, type Project } from '../core/types.ts';
 import { Engine } from '../engine/client.ts';
@@ -64,17 +65,24 @@ export class Editor {
   private saving: ReturnType<typeof setTimeout> | undefined;
   private rate = 30;
   private stuck: ReturnType<typeof setTimeout> | undefined;
+  /** When the graphics card stopped last. */
+  private fell = -Infinity;
 
   constructor() {
     this.view.onevent = e => {
       if (e.ev === 'frame') { if (e.boxes) { this.boxes = e.boxes; for (const f of this.boxed) f(); } if (this.playing) { this.setFrame(e.frame); if (this.part && e.frame >= this.part.to - 1) this.pause(); } }
       else if (e.ev === 'ended') { this.halt(); this.setFrame(Math.max(0, this.length - 1)); this.emit(); }
       else if (e.ev === 'error') this.toast(e.message, true);
-      else if (e.ev === 'lost') this.stuck = setTimeout(() => this.toast('The graphics driver stopped. Reload the page to get the preview back; your work is saved.', true), 5000);
+      else if (e.ev === 'lost') { const again = performance.now() - this.fell < 60000; this.fell = performance.now(); clearTimeout(this.stuck); if (again) this.calm(false); this.stuck = setTimeout(() => this.calm(true), 5000); }
       else if (e.ev === 'back') clearTimeout(this.stuck);
       else if (e.ev === 'remover') { this.remover.done = e.done; this.emit(); }
     };
     void this.view.call('fonts', abs);
+  }
+  /** The graphics card stopped twice within a minute, or for good. An effect somebody wrote may be the reason, so these go out of the picture. */
+  private calm(gone: boolean) {
+    const ops = withoutOwn(this.project), off = ops.length > 0 && this.do(ops, 'Turn custom effects off'); if (off) void this.save();
+    if (off || gone) this.toast(`The graphics driver stopped${off ? ', maybe because of a custom effect. Custom effects are off now' : ''}. ${gone ? 'Reload the page to get the preview back; your work is saved.' : 'Undo turns them on again.'}`, true);
   }
   get project(): Project { return this.pending?.project ?? this.history.project; }
   get length() { return projectFrames(this.project); }

@@ -66,6 +66,12 @@ await test('the preview comes back after the graphics driver restarts', async ()
   const shot = () => p.evaluate(async () => { const c = document.querySelector('.canvas-wrap canvas'), o = new OffscreenCanvas(64, 36), g = o.getContext('2d'); g.drawImage(c, 0, 0, 64, 36); return [...g.getImageData(0, 0, 64, 36).data].reduce((a, b) => a + b, 0) / (64 * 36 * 4); });
   await p.evaluate(() => ed.seek(300)); await wait(900); const before = await shot(); await p.evaluate(() => ed.view.call('crash', 400)); await wait(1500); const after = await shot(); assert.ok(before > 40 && Math.abs(before - after) < 3, `${before} then ${after}`); assert.deepEqual((await toasts()).filter(t => /graphics/i.test(t)), []);
 });
+await test('custom effects go out of the picture when the graphics stop again, or for good', async () => {
+  const on = () => p.evaluate(() => ed.project.tracks.flatMap(t => t.clips).flatMap(c => c.effects).find(f => f.id === 'own')?.enabled), said = async () => (await toasts()).filter(t => /graphics/i.test(t)).at(-1) ?? '', stop = async (ms, rest) => { await p.evaluate(ms => void ed.view.call('crash', ms), ms); await wait(rest); };
+  await p.evaluate(() => { ed.fell = -Infinity; ed.toasts = []; ed.run([{ op: 'defineShader', def: { id: 'own', kind: 'effect', name: 'Own', description: '', params: [], glsl: 'vec4 effect(vec2 uv){return src(uv).brga;}' } }, { op: 'addEffect', clips: [ed.project.tracks.flatMap(t => t.clips).find(c => c.type === 'video').id], type: 'own', id: 'own' }], 'x'); });
+  await stop(200, 700); assert.equal(await on(), true, 'one restart can have any reason'); assert.equal(await said(), ''); await stop(200, 700); assert.equal(await on(), false, 'the second one is a sign'); assert.match(await said(), /Custom effects are off now\. Undo turns them on again/);
+  await p.evaluate(() => { ed.undo(); ed.fell = -Infinity; }); assert.equal(await on(), true); await stop(6500, 5600); assert.equal(await on(), false, 'and so is one that does not end'); assert.match(await said(), /Custom effects are off now\. Reload the page/); await wait(1500); await p.evaluate(() => { ed.undo(); ed.undo(); ed.fell = -Infinity; ed.toasts = []; });
+});
 await test('an export goes on when another project is opened', async () => {
   const r = await p.evaluate(async () => {
     let out; const j = ed.export({ format: 'mp4', height: 360, quality: 'draft', from: 0, to: 30 }, async f => { out = f; return 'saved'; }); await new Promise(r => setTimeout(r, 700)); await ed.create(); await j.promise;

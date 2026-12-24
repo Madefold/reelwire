@@ -488,7 +488,15 @@ export function applyOp(p: Project, o: Op): { project: Project; created: string[
       const d = checkShader(o.def);
       return done({ ...p, extensions: [...p.extensions.filter(x => !(x.kind === d.kind && x.id === d.id)), d] });
     }
-    case 'removeShader': return done({ ...p, extensions: p.extensions.filter(x => !(x.kind === o.kind && x.id === o.id)) });
+    case 'removeShader': {
+      const d = p.extensions.find(x => x.kind === o.kind && x.id === o.id) ?? fail(`This project has no ${o.kind} "${o.id}" of its own`), clips = p.tracks.flatMap(t => t.clips); let q = p;
+      if (o.kind === 'generator' && clips.some(c => c.generator?.type === o.id)) fail(`"${d.name}" is still on the timeline. Delete its clips first.`, `"${d.name}" is still on the timeline. Delete it there first.`);
+      for (const c of clips) {
+        if (o.kind === 'transition' && c.transition?.type === o.id) q = applyOp(q, { op: 'setTransition', clip: c.id, type: null }).project;
+        if (o.kind === 'effect') for (const f of c.effects) if (f.type === o.id) q = applyOp(q, { op: 'removeEffect', clip: c.id, effect: f.id }).project;
+      }
+      return done({ ...q, extensions: q.extensions.filter(x => x !== d) });
+    }
     default: return fail(`Unknown operation "${(o as { op: string }).op}"`);
   }
 }

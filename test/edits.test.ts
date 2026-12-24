@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatSrt, parseSrt } from '../src/core/captions.ts';
 import { evaluateLayer } from '../src/core/evaluate.ts';
 import { OpError, applyOps, type Op } from '../src/core/ops.ts';
-import { clipEnd, projectFrames, type Project } from '../src/core/types.ts';
+import { withoutOwn } from '../src/core/registry.ts';
+import { clipEnd, projectFrames, type Project, type ShaderKind } from '../src/core/types.ts';
 import { base, clip, main, run, sane } from './helpers.ts';
 
 const text = (p: ReturnType<typeof base>, track = 'captions') => p.tracks.find(t => t.id === track)!.clips.map(c => [c.text!.content, c.start / p.fps, clipEnd(c) / p.fps]);
@@ -146,5 +147,23 @@ describe('pasting', () => {
   it('refuses what is not a proper clip', () => {
     const a = clip(dressed(), 'A'), paste = (c: object) => () => applyOps(base(), [{ op: 'pasteClips', clips: [{ clip: { ...a, ...c }, track: 'main' }], at: 0 }]);
     expect(paste({ volume: 99 })).toThrow(/volume/); expect(paste({ mediaId: 'gone' })).toThrow(/No media/); expect(paste({ effects: [{ id: 'x', type: 'nope', enabled: true, params: {} }] })).toThrow(/No effect/); expect(paste({ evil: 1 })).toThrow(/no field "evil"/);
+  });
+});
+
+describe('shaders a project brought itself', () => {
+  const def = (kind: ShaderKind, id: string): Op => ({ op: 'defineShader', def: { id, kind, name: `My ${id}`, description: '', params: [{ name: 'amount', type: 'number', default: 1, min: 0, max: 1 }], glsl: kind === 'effect' ? 'vec4 effect(vec2 uv){return src(uv)*amount;}' : kind === 'transition' ? 'vec4 transition(vec2 uv){return getToColor(uv)*amount;}' : 'vec4 generate(vec2 uv){return vec4(amount);}' } });
+  const used = () => run(base(), def('effect', 'glow'), def('transition', 'fold'), def('generator', 'dots'), { op: 'addClip', id: 'A', media: 'v', duration: 4 }, { op: 'addClip', id: 'B', media: 'v', duration: 4 }, { op: 'addClip', id: 'G', type: 'generator', generator: { type: 'dots', params: {} }, at: 1, duration: 2 },
+    { op: 'addEffect', clips: ['A'], type: 'glow', id: 'mine' }, { op: 'addEffect', clips: ['A'], type: 'blur', id: 'soft' }, { op: 'setKeyframes', clip: 'A', prop: 'mine.amount', keys: [{ t: 0, v: 0 }, { t: 1, v: 1 }] }, { op: 'setTransition', clip: 'B', type: 'fold', duration: 1 });
+  it('take their traces along when they are removed', () => {
+    const p = run(used(), { op: 'removeShader', kind: 'effect', id: 'glow' }, { op: 'removeShader', kind: 'transition', id: 'fold' });
+    expect(clip(p, 'A').effects.map(f => f.type)).toEqual(['blur']); expect(clip(p, 'A').keyframes).toEqual({}); expect(clip(p, 'B').transition).toBeUndefined(); expect(p.extensions.map(x => x.id)).toEqual(['dots']);
+  });
+  it('stay while a clip is made of them, and only own ones can go', () => {
+    expect(() => run(used(), { op: 'removeShader', kind: 'generator', id: 'dots' })).toThrow('"My dots" is still on the timeline. Delete its clips first.'); expect(run(used(), { op: 'deleteClips', clips: ['G'] }, { op: 'removeShader', kind: 'generator', id: 'dots' }).extensions).toHaveLength(2);
+    expect(() => run(used(), { op: 'removeShader', kind: 'effect', id: 'blur' })).toThrow('This project has no effect "blur" of its own');
+  });
+  it('can all be switched off at once, and nothing else changes', () => {
+    const p = used(), q = run(p, ...withoutOwn(p)); expect(clip(q, 'A').effects.map(f => [f.id, f.enabled])).toEqual([['mine', false], ['soft', true]]); expect(clip(q, 'A').keyframes).toEqual(clip(p, 'A').keyframes);
+    expect(clip(q, 'B').transition).toMatchObject({ type: 'dissolve', duration: 1 }); expect(clip(q, 'G').generator!.type).toBe('solid'); expect(clip(q, 'G').start).toBe(clip(p, 'G').start); expect(q.extensions).toEqual(p.extensions); expect(withoutOwn(q)).toEqual([]);
   });
 });

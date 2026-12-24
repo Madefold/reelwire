@@ -1,3 +1,4 @@
+import type { Op } from './ops.ts';
 import { FONTS, type Param, type Project, type ShaderDef, type ShaderKind } from './types.ts';
 
 export const FONTS_LIST: readonly string[] = FONTS;
@@ -141,6 +142,16 @@ export function findShader(p: Pick<Project, 'extensions'> | null, kind: ShaderKi
 }
 export function listShaders(p: Pick<Project, 'extensions'> | null, kind: ShaderKind): ShaderDef[] {
   return [...BUILTINS.filter(d => d.kind === kind && !p?.extensions.some(e => e.kind === kind && e.id === d.id)), ...(p?.extensions.filter(d => d.kind === kind) ?? [])];
+}
+/** Takes the shaders a project brought itself out of the picture, for when one of them may have stopped the graphics card. */
+export function withoutOwn(p: Project): Op[] {
+  const own = (kind: ShaderKind, id?: string) => p.extensions.some(x => x.kind === kind && x.id === id), out: Op[] = [];
+  for (const c of p.tracks.flatMap(t => t.clips)) {
+    for (const f of c.effects) if (f.enabled && own('effect', f.type)) out.push({ op: 'updateEffect', clip: c.id, effect: f.id, enabled: false });
+    if (own('transition', c.transition?.type)) out.push({ op: 'setTransition', clip: c.id, type: own('transition', 'dissolve') ? null : 'dissolve', duration: c.transition!.duration });
+    if (own('generator', c.generator?.type)) out.push({ op: 'updateClips', clips: [c.id], set: { generator: { type: 'solid', params: {} } } });
+  }
+  return out;
 }
 
 export interface AnimDef { id: string; name: string; textOnly?: boolean }
