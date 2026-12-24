@@ -13,7 +13,7 @@ describe('captions made from words', () => {
   it.each([
     ['at pauses, sentence ends and before new thoughts', 'One two. Three _ four', 'One two. | Three | four'],
     ['without a small word hanging at the end', 'Today I want to show you how to cut a video.', 'Today I want | to show you | how to cut a video.'],
-    ['before "and"', 'My name is Royal and I live in Mangalore.', 'My name is Royal | and I live in Mangalore.'],
+    ['before "and"', 'My name is Nina and I live in Lisbon.', 'My name is Nina | and I live in Lisbon.'],
     ['at commas', 'This is the one thing you need to know before you buy a camera, a microphone or a light.', 'This is the one thing | you need to know | before you buy a camera, | a microphone or a light.'],
     ['with "No. 3" in one piece', 'At mine No. 3 near the old town', 'At mine No. 3 | near the old town'],
     ['in German', 'Heute zeige ich euch, wie man ein Video in wenigen Minuten schneidet.', 'Heute zeige ich euch, | wie man ein Video | in wenigen Minuten schneidet.'],
