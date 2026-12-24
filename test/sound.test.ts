@@ -4,13 +4,9 @@ import { describeProject } from '../src/core/describe.ts';
 import { gainAt } from '../src/core/evaluate.ts';
 import { loudnessOf, matched, room, speech, talk, voiced } from '../src/core/sound.ts';
 import type { Media, Project } from '../src/core/types.ts';
-import { base, clip, noise, run } from './helpers.ts';
+import { base, clip, levels, run, sentences, speaker } from './helpers.ts';
 
 const db = (v: number) => 20 * Math.log10(v);
-/** Loudness as the timeline knows it: peak and average for every hundredth of a second. */
-const levels = (seconds: number, at: (t: number) => number) => Float32Array.from({ length: seconds * 200 }, (_, i) => at(Math.floor(i / 2) / 100) * (i % 2 ? 0.7 : 1));
-/** Somebody who says six sentences, with pauses that are never the same. */
-const sentences: [number, number][] = [[0, 1.5], [2.9, 5.1], [5.9, 7], [9, 12.2], [13.1, 14], [16.2, 18.9]], syllables = noise(200, 11), speaker = levels(20, t => (sentences.some(([a, b]) => t >= a && t < b) ? 0.2 + 0.18 * syllables[Math.floor(t * 9)] : 0.002));
 const said = (p: Project, spoken: [number, number][]): Project => ({ ...p, media: p.media.map(m => (m.id === 'v' ? { ...m, talk: spoken } : m)) });
 /** A video with a voice, and a song under it. */
 const film = (spoken: [number, number][] = [[2, 4], [5, 6], [12, 14]]) => said(run(base(), { op: 'addClip', id: 'V', media: 'v' }, { op: 'addClip', id: 'M', media: 'a', at: 0, duration: 20, duck: 12 }), spoken);

@@ -42,5 +42,6 @@
   .toggle { width: 42px; height: 24px; border-radius: 12px; } .toggle i { width: 20px; height: 20px; } .toggle[aria-checked=true] i { transform: translateX(18px); }
   input[type=range] { height: 40px; } input[type=range]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8.5px; } .kf { width: 32px; height: 40px; margin: 0 -6px 0 -4px; } .swatch { width: 44px; height: 32px; }
   .timeline { grid-template-rows: 44px minmax(0, 1fr); } .tool { height: 36px; } .grip { display: none; } .clip.selected .grip { display: block; width: min(20px, 34%); } .clip.selected .clip-name { margin-left: 20px; } .divider { position: relative; } .divider::after { content: ''; position: absolute; z-index: 10; inset: -9px 0; touch-action: none; }
+  .places button { min-width: 48px; height: 36px; font-size: 13px; } .pauses li { min-height: 44px; } .pauses label { width: 40px; height: 44px; margin-left: -10px; } .pauses .when { min-width: 48px; line-height: 44px; font-size: 13px; } .pauses summary { min-height: 40px; font-size: 13px; }
   .box b::after, .box em::after { content: ''; position: absolute; inset: -16px; } .cues button { min-height: 36px; } .cues .ib, .media .over { opacity: 1; } .when { min-width: 40px; }
 }

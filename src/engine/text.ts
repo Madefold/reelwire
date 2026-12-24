@@ -1,7 +1,7 @@
 import type { Clip, TextProps } from '../core/types.ts';
 import { breakable, isRtl, joined, letters, visualOrder, type Piece } from '../core/writing.ts';
 
-export interface Raster { canvas: OffscreenCanvas; w: number; h: number; key: string }
+export interface Raster { canvas: OffscreenCanvas; w: number; h: number; /** Room around the text for its outline and shadow. */ pad: number; key: string }
 interface Placed { text: string; x: number; w: number; line: number; rtl: boolean; word: number; from: number; size: number }
 
 const scratch = new OffscreenCanvas(1, 1).getContext('2d')!;
@@ -81,6 +81,6 @@ export function rasterText(clip: Clip, t: number, reveal: number, W: number, H: 
   write(still);
   if (lifted.length) { const y = top(lifted[0]) - asc * 0.35; c.save(); c.translate((a + b) / 2, y); c.scale(k, k); c.translate(-(a + b) / 2, -y); write(lifted); c.restore(); }
 
-  const r: Raster = { canvas, w: w / quality, h: h / quality, key }; cache.set(key, r); if (cache.size > 120) cache.delete(cache.keys().next().value!);
+  const r: Raster = { canvas, w: w / quality, h: h / quality, pad: pad / quality, key }; cache.set(key, r); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return r;
 }

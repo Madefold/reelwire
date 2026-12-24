@@ -2,12 +2,13 @@ import { sounds } from '../../core/hearing.ts';
 import type { Op } from '../../core/ops.ts';
 import type { Range } from '../../core/ranges.ts';
 import { audible, matched, voiced } from '../../core/sound.ts';
-import { findClip, type Clip } from '../../core/types.ts';
+import { findClip, type Clip, type Project } from '../../core/types.ts';
 import type { Editor } from '../editor.ts';
 
 /** How much quieter music gets while somebody speaks, in decibels. */
 export const STEP_BACK = 12;
-const seconds = (ed: Editor, c: Clip): Range => [c.in, c.in + (c.duration / ed.project.fps) * c.speed];
+/** The part of its file that a clip plays, in seconds. */
+export const played = (p: Project, c: Clip): Range => [c.in, c.in + (c.duration / p.fps) * c.speed];
 
 /**
  * Measures clips and says which volumes make them equally loud. What is left of one file after cutting is measured together, so that a
@@ -19,7 +20,7 @@ export async function matchVolume(ed: Editor, ids?: string[]): Promise<Op[]> {
   let clips = p.tracks.flatMap(t => t.clips.filter(c => (ids ? ids.includes(c.id) : !t.muted && !c.duck) && audible(p, c) && !ed.missing.has(c.mediaId!))); if (!ids && clips.some(voice)) clips = clips.filter(voice);
   for (const c of clips) files.set(c.mediaId!, [...(files.get(c.mediaId!) ?? []), c]);
   for (const [file, list] of files) {
-    const volume = matched(await ed.work.call('loud', file, list.map(c => seconds(ed, c))), 10); if (volume === null) continue; heard = true;
+    const volume = matched(await ed.work.call('loud', file, list.map(c => played(p, c))), 10); if (volume === null) continue; heard = true;
     const plain = list.filter(c => !c.keyframes.volume?.length && Math.abs(c.volume - volume) > 0.005); if (plain.length) ops.push({ op: 'updateClips', clips: plain.map(c => c.id), set: { volume } });
     // A volume that changes over time keeps its shape. Its loudest moment gets the measured value.
     for (const c of list) { const keys = c.keyframes.volume ?? [], top = Math.max(...keys.map(k => k.v)); if (top > 0 && Math.abs(top - volume) > 0.005) ops.push({ op: 'setKeyframes', clip: c.id, prop: 'volume', keys: keys.map(k => ({ ...k, v: Math.round((k.v / top) * volume * 1000) / 1000 })) }); }

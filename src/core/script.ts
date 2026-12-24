@@ -1,4 +1,5 @@
 import { joinWords, retime, swapWords } from './captions.ts';
+import { sounds } from './hearing.ts';
 import type { Op } from './ops.ts';
 import { clipEnd, type Clip, type Project, type Word } from './types.ts';
 
@@ -23,9 +24,10 @@ export function said(p: Project): Said[] {
 
 /** Shots without a voice up to this many seconds are there to cover a cut, so they must not be cut themselves. */
 const SHOT = 12;
-/** Music, sounds and short shots on top play on when words are cut; they only get shorter. A screen recorded along with the voice is cut at the same places. */
-export function playsOn(p: Project): string[] {
-  const talking = new Set(said(p).map(w => w.clip)), main = p.tracks.find(t => t.kind === 'visual')?.id, voices = p.tracks.flatMap(t => t.clips.filter(c => talking.has(c.id)));
+/** Music, sounds and short shots on top play on when words are cut; they only get shorter. A screen recorded along with the voice is cut at the same places. With `levels`, a voice is known by its sound where nobody has written down the words. */
+export function playsOn(p: Project, levels?: Levels): string[] {
+  const talking = new Set(said(p).map(w => w.clip)), listen = (c: Clip) => { const l = p.media.find(m => m.id === c.mediaId)?.words ? undefined : levels?.get(c.mediaId ?? ''); return !!l?.length && sounds(l) === 'voice'; }; if (levels) for (const t of p.tracks) if (!t.muted) for (const c of t.clips) if (listen(c)) talking.add(c.id);
+  const main = p.tracks.find(t => t.kind === 'visual')?.id, voices = p.tracks.flatMap(t => t.clips.filter(c => talking.has(c.id)));
   const along = (c: Clip) => voices.some(v => Math.abs(v.start - c.start) <= 3 && Math.abs(v.in - c.in) < 0.2);
   return p.tracks.flatMap(t => (t.id === main ? [] : t.clips.filter(c => !talking.has(c.id) && (c.type === 'audio' || (c.type === 'video' && c.duration <= SHOT * p.fps && !along(c)))).map(c => c.id)));
 }

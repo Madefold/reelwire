@@ -88,6 +88,8 @@ export function sounds(levels: Float32Array): Sound { let s = known.get(levels);
 const averages = (levels: Float32Array) => { const rms: number[] = []; for (let i = 1; i < levels.length; i += 2) rms.push(levels[i]); return rms; };
 /** Softer than this is a pause. */
 const pauseBelow = (rms: number[]) => at([...rms].sort((a, b) => a - b), 0.9) / 16;
+/** Softer than this is a pause, also in a room that is not silent. Null when nothing stands out: music, an engine, rain. */
+export function quietBelow(levels: Float32Array): number | null { const all = averages(levels).sort((a, b) => a - b), low = db(at(all, 0.1)), high = db(at(all, 0.95)); return high - low < 10 ? null : 10 ** (Math.max(low + 0.35 * (high - low), high - 38) / 20); }
 /** When something can be heard, in seconds. For voices that is when somebody speaks. */
 export function speaking(levels: Float32Array): Range[] {
   const rms = averages(levels), limit = pauseBelow(rms), out: Range[] = []; let from = -1;

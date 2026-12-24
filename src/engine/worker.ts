@@ -3,14 +3,14 @@ import { evaluate } from '../core/evaluate.ts';
 import { defaultParams } from '../core/ops.ts';
 import { merge, type Range } from '../core/ranges.ts';
 import { loudnessOf } from '../core/sound.ts';
-import { projectFrames, type Media, type Project, type ShaderDef } from '../core/types.ts';
+import { projectFrames, type Clip, type Media, type Project, type ShaderDef } from '../core/types.ts';
 import { remover } from './clean/cleaner.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
 import { measure, type Measured } from './measure.ts';
 import { AudioReader, GLANCE, MediaPool, openFile, type Small } from './media.ts';
 import { Mixer, cleaned } from './mixer.ts';
 import { Renderer } from './renderer.ts';
-import { fontArrived, privateName } from './text.ts';
+import { fontArrived, privateName, rasterText } from './text.ts';
 
 const pool = new MediaPool(), mixer = new Mixer(pool);
 let project: Project | null = null;
@@ -178,6 +178,8 @@ const api = {
     }
     return { blob: await c.convertToBlob({ type: 'image/jpeg', quality: 0.82 }), width: c.width, height: c.height };
   }),
+  /** How large these texts are in a frame of this size, as parts of it. */
+  async sizes(texts: Clip[], width: number, height: number) { await fontsReady; const q = Math.min(1, 240 / Math.max(width, height)); return texts.map(c => { const r = rasterText(c, 0, 1, width, height, q); return { w: (r.w - 2 * r.pad) / width, h: (r.h - 2 * r.pad) / height }; }); },
   /** Single frames of small projects, used to preview effects and transitions with the real thing. */
   thumbs: (list: { project: Project; frame: number }[], w: number, h: number) => inTurn(async () => {
     const r = quiet(), out: ImageBitmap[] = []; r.comp.resize(w, h);

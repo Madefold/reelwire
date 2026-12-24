@@ -1,4 +1,3 @@
-import { Review } from './Review.tsx';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
 import type { Op } from '../core/ops.ts';
@@ -12,6 +11,7 @@ import { croppable } from './faces/faces.ts';
 import { Follow } from './faces/Follow.tsx';
 import { Icon } from './icons.tsx';
 import { Picker } from './pop.tsx';
+import { Review } from './review/Review.tsx';
 import { Sound } from './sound/Sound.tsx';
 
 export function Side() {
