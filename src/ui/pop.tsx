@@ -8,8 +8,9 @@ export type Spot = Element | { x: number; y: number };
 export function Pop({ at, onClose, className = '', wide, children, ...rest }: { at: Spot; onClose: () => void; className?: string; /** As wide as the button it belongs to, or wider. */ wide?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
   useLayoutEffect(() => {
-    const el = ref.current!, place = () => {
-      const r = at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0), gap = at instanceof Element ? 4 : 0; if (wide) el.style.minWidth = `${r.width}px`; el.style.maxHeight = '';
+    const el = ref.current!, spot = () => (at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0)); let r = spot();
+    const place = () => {
+      r = spot(); const gap = at instanceof Element ? 4 : 0; if (wide) el.style.minWidth = `${r.width}px`; el.style.maxHeight = '';
       const below = innerHeight - r.bottom - gap - 8, above = r.top - gap - 8, up = el.scrollHeight > below && above > below; el.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
       el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`; el.style.top = `${up ? Math.max(8, r.top - gap - el.offsetHeight) : r.bottom + gap}px`;
     };
@@ -17,8 +18,8 @@ export function Pop({ at, onClose, className = '', wide, children, ...rest }: { 
     el.querySelector<HTMLElement>('[data-first]')?.focus();
     const inside = (t: EventTarget | null) => t instanceof Node && (el.contains(t) || (at instanceof Element && at.contains(t)));
     const away = (e: Event) => { if (!inside(e.target)) close.current(); }, key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); } };
-    // The timeline scrolls by itself during playback, which must not close anything that is not on it.
-    const moved = (e: Event) => { const t = e.target; if (t instanceof Node && el.contains(t)) return; if (e.type === 'scroll' && !(at instanceof Element && t instanceof Node && t.contains(at))) return; close.current(); };
+    // A panel may still report the scrolling that brought the button here, and the timeline scrolls by itself during playback. Only a button that has moved counts.
+    const moved = (e: Event) => { if (e.target instanceof Node && el.contains(e.target)) return; if (at instanceof Element ? e.type !== 'resize' && Math.hypot(spot().left - r.left, spot().top - r.top) < 2 : e.type === 'scroll') return; close.current(); };
     const size = new ResizeObserver(place), all = { capture: true, passive: true }; size.observe(el);
     addEventListener('pointerdown', away, true); addEventListener('keydown', key, true); for (const k of ['scroll', 'wheel', 'resize']) addEventListener(k, moved, all);
     return () => { size.disconnect(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', key, true); for (const k of ['scroll', 'wheel', 'resize']) removeEventListener(k, moved, true); };
