@@ -45,7 +45,7 @@ function MediaTab() {
 }
 
 function TextTab() {
-  return <><p className="note">Click to add at the orange line, or drag to the timeline.</p><div className="styles">{TEXT_STYLES.filter(s => !s.words).map(s => <TextTile key={s.id} s={s} drag={drag({ kind: 'text', style: s.id })} onClick={() => addItem({ kind: 'text', style: s.id })} />)}</div>
+  return <><p className="note">Pick one to add it at the orange line, or drag it to the timeline.</p><div className="styles">{TEXT_STYLES.filter(s => !s.words).map(s => <TextTile key={s.id} s={s} drag={drag({ kind: 'text', style: s.id })} onClick={() => addItem({ kind: 'text', style: s.id })} />)}</div>
     <h3>Layers</h3><button type="button" className="btn wide" {...drag({ kind: 'adjustment' })} onClick={() => addItem({ kind: 'adjustment' })}><Icon name="effects" />Adjustment layer</button><p className="note">Effects on this layer change everything below it.</p></>;
 }
 
@@ -98,5 +98,5 @@ function importPack() {
 }
 function ShaderTab({ kind }: { kind: 'effect' | 'transition' }) {
   const e = useEd(), t = kind === 'effect' ? ed.target() : cutNear(), custom = e.project.extensions.filter(x => x.kind === kind);
-  return <><p className="note">{kind === 'effect' ? (t ? <>Click to put one on <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Click to use one at the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{custom.length > 0 && <button type="button" className="btn small" onClick={() => saveAs(new Blob([JSON.stringify(custom, null, 2)], { type: 'application/json' }), `reelwire-${kind}s.json`)}>Save custom {kind}s</button>}</div></>;
+  return <><p className="note">{kind === 'effect' ? (t ? <>Pick one for <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Pick one for the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{custom.length > 0 && <button type="button" className="btn small" onClick={() => saveAs(new Blob([JSON.stringify(custom, null, 2)], { type: 'application/json' }), `reelwire-${kind}s.json`)}>Save custom {kind}s</button>}</div></>;
 }

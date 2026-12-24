@@ -17,7 +17,7 @@ export function Record() {
   useEffect(() => { void r.prepare(); const seen = () => void r.prepare(); navigator.mediaDevices?.addEventListener('devicechange', seen); return () => { navigator.mediaDevices?.removeEventListener('devicechange', seen); if (!recorder.busy) recorder.close(); }; }, []);
   if (!r.can) return <Modal title="Record" onClose={() => e.set({ dialog: null })} small><p>This browser cannot record. Chrome and Edge can.</p></Modal>;
   return (
-    <Modal title={r.state === 'count' ? 'Get ready' : r.state === 'saving' ? 'Saving' : r.state === 'held' ? 'Paused' : going ? 'Recording' : 'Record'} onClose={() => r.close()} locked={going && (() => r.cancel())} className={`rec ${along ? 'dock' : ''}`}>
+    <Modal title={r.state === 'count' ? 'Get ready' : r.state === 'saving' ? 'Saving' : r.state === 'held' ? 'Paused' : going ? 'Recording' : 'Record'} onClose={() => r.close()} locked={going && (() => r.cancel())} className={`rec ${along ? 'beside' : ''}`}>
       {!going && <div className="rec-kinds" role="radiogroup" aria-label="What to record">{r.kinds.map(k => <button type="button" role="radio" key={k} aria-checked={wish.what === k} disabled={r.state === 'asking'} onClick={() => r.choose({ what: k })}><Icon name={k === 'voice' ? 'mic' : k} size={20} />{NAMES[k]}</button>)}</div>}
       <Look />
       {going ? <Bar /> : <Choices />}

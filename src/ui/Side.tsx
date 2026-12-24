@@ -17,7 +17,7 @@ import { Sound } from './sound/Sound.tsx';
 export function Side() {
   const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
   return (
-    <aside className="side" aria-label="Details">
+    <aside className="side" data-side={e.side} aria-label="Details">
       <div className="tabs" role="tablist">{tabs.map(t => <button type="button" role="tab" key={t.id} aria-selected={e.side === t.id} onClick={() => e.set({ side: t.id })}>{t.name}{t.id === 'agent' && agent.run && <i className="busy" />}</button>)}</div>
       <div className="side-body" role="tabpanel" key={e.side + (e.side === 'adjust' ? e.selection.join() : '')}>{e.side === 'adjust' ? <Adjust /> : e.side === 'agent' ? <Chat /> : e.side === 'review' ? <Review /> : <Past />}</div>
       <Composer />
@@ -109,7 +109,7 @@ function Effects({ c, ids }: { c: Clip; ids: string[] }) {
 function ProjectSettings() {
   const e = useEd(), p = e.project;
   return <><p className="note">Select a clip to change it. These settings are for the whole video.</p><Section title="Video"><div className="field"><label>Size</label><span className="pair"><Dim v={p.width} k="width" /> x <Dim v={p.height} k="height" /></span></div><Select label="Frame rate" value={String(p.fps)} options={[...new Set([24, 25, 30, 50, 60, p.fps])].sort((a, b) => a - b).map(f => ({ id: String(f), name: `${f} per second` }))} onChange={v => ed.do([{ op: 'setProject', fps: Number(v) }], 'Change frame rate')} /><Color label="Background" value={p.background} onDraft={v => ed.draft([{ op: 'setProject', background: v }], 'Change background colour')} onCommit={commit} /></Section>
-    <Section title="Keys"><dl className="shortcuts"><dt>Space</dt><dd>Play or pause</dd><dt>S</dt><dd>Split at the orange line</dd><dt>Del</dt><dd>Delete</dd><dt>Ctrl+Z</dt><dd>Undo</dd><dt>/</dt><dd>Write to {NAMES[agent.provider]}</dd></dl><button type="button" className="link" onClick={() => e.set({ dialog: 'keys' })}>All keys</button></Section></>;
+    <div className="if-keys"><Section title="Keys"><dl className="shortcuts"><dt>Space</dt><dd>Play or pause</dd><dt>S</dt><dd>Split at the orange line</dd><dt>Del</dt><dd>Delete</dd><dt>Ctrl+Z</dt><dd>Undo</dd><dt>/</dt><dd>Write to {NAMES[agent.provider]}</dd></dl><button type="button" className="link" onClick={() => e.set({ dialog: 'keys' })}>All keys</button></Section></div></>;
 }
 function Dim({ v, k }: { v: number; k: 'width' | 'height' }) { const [t, set] = useState(String(v)); useEffect(() => set(String(v)), [v]); return <input className="dim" aria-label={k} value={t} inputMode="numeric" onChange={e => set(e.target.value)} onBlur={() => { const n = Number(t); if (n !== v && !(n >= 16 && ed.do([{ op: 'setProject', [k]: n }], 'Change size'))) set(String(v)); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />; }
 
@@ -144,12 +144,11 @@ function Prose({ text }: { text: string }) {
   return <>{blocks.map((b, i) => { const l = b.split('\n'); return l.every(x => /^\s*([-*]|\d+\.) /.test(x)) ? <ul key={i}>{l.map((x, j) => <li key={j}>{inline(x.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul> : <p key={i}>{l.map((x, j) => <Fragment key={j}>{j > 0 && <br />}{inline(x.replace(/^#+ /, ''))}</Fragment>)}</p>; })}</>;
 }
 function Composer() {
-  const e = useEd(), [v, set] = useState(''), p = agent.providers, both = p?.claude.installed && p?.codex.installed, ready = agent.state === 'on' && p?.[agent.provider].installed, ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = `${Math.min(140, t.scrollHeight)}px`; }, [v]);
+  const e = useEd(), [v, set] = useState(''), p = agent.providers, both = p?.claude.installed && p?.codex.installed, ready = agent.state === 'on' && p?.[agent.provider].installed;
   const send = () => { if (!v.trim() || agent.run) return; ed.set({ side: 'agent' }); agent.ask(v.trim()); set(''); }, n = e.selection.length;
   return (
     <form className={`composer ${agent.run ? 'running' : ''}`} onSubmit={ev => { ev.preventDefault(); send(); }}>
-      <textarea id="prompt" ref={ref} rows={1} value={v} disabled={!ready} aria-label="Message to your agent" placeholder={ready ? (n ? 'Ask for any change, or say "this clip"' : 'Ask for any change') : 'Connect an agent to edit by asking'} onChange={ev => set(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); send(); } if (ev.key === 'Escape') ev.currentTarget.blur(); }} />
+      <textarea id="prompt" rows={1} value={v} disabled={!ready} aria-label="Message to your agent" placeholder={ready ? (n ? 'Ask for any change, or say "this clip"' : 'Ask for any change') : 'Connect an agent to edit by asking'} onChange={ev => set(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); send(); } if (ev.key === 'Escape') ev.currentTarget.blur(); }} />
       <div>{ready ? both ? <Picker label="Agent" value={agent.provider} disabled={!!agent.run} options={(['claude', 'codex'] as const).map(id => ({ id, name: NAMES[id] }))} onChange={v => agent.pick(v)} /> : <span className="which">{NAMES[agent.provider]}</span> : <button type="button" className="link" onClick={() => ed.set({ dialog: 'connect' })}>Connect</button>}<span className="grow" />{agent.run ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={() => agent.stop()}><Icon name="stop" /></button> : <button type="submit" className="send" aria-label="Send" title="Send  (Enter)" disabled={!ready || !v.trim()}><Icon name="send" /></button>}</div>
     </form>
   );
@@ -158,6 +157,6 @@ function Composer() {
 // --- history ---------------------------------------------------------------------------------------------------------
 function Past() {
   const e = useEd(), h = e.history, ago = (t: number) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`; };
-  if (!h.past.length && !h.future.length) return <p className="note">Every change shows up here, yours and your agent's. Click one to go back to it.</p>;
+  if (!h.past.length && !h.future.length) return <p className="note">Every change shows up here, yours and your agent's. Pick one to go back to it.</p>;
   return <ol className="past">{h.future.map(x => <li key={x.id} className="undone"><button type="button" onClick={() => { while (ed.history.future.includes(x)) if (!ed.redo()) break; }}><i className={x.by === 'you' ? 'you' : 'them'} /><span>{x.label}</span><em>undone</em></button></li>)}{[...h.past].reverse().map((x, i) => <li key={x.id} className={i === 0 ? 'now' : ''}><button type="button" title={i ? 'Go back to just after this change' : 'You are here'} onClick={() => { while (ed.history.past.at(-1) !== x) if (!ed.undo()) break; }}><i className={x.by === 'you' ? 'you' : 'them'} /><span>{x.label}</span><em>{x.by === 'you' ? ago(x.at) : x.by}</em></button></li>)}{h.past.length < 300 && <li className="base"><button type="button" onClick={() => { while (ed.undo()) { /* to the start */ } }}><i /><span>Start</span></button></li>}</ol>;
 }

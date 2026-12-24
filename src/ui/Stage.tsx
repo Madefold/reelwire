@@ -66,7 +66,7 @@ function Welcome() {
   const [busy, setBusy] = useState(false);
   return (
     <div className="welcome">
-      <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Drop a video here</b><span>or click to choose files. They stay on your computer.</span></button>
+      <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Add a video</b><span><span className="if-keys">Drop it here, or click to choose files. </span>Your files stay on this device.</span></button>
       <div className="or"><button type="button" className="btn" onClick={() => ed.set({ dialog: 'record' })}><Icon name="rec" />Record</button><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
     </div>
   );
@@ -81,13 +81,27 @@ function Handles({ w: W, h: H }: { w: number; h: number }) {
   const id = e.selection.length === 1 ? e.selection[0] : undefined, box = !e.playing && id ? boxes.findLast(b => b.id === id) : undefined, clip = id ? findClip(e.project, id)?.clip : undefined;
   const at = (ev: { clientX: number; clientY: number }) => { const r = ref.current!.getBoundingClientRect(); return { x: (ev.clientX - r.left) / W, y: (ev.clientY - r.top) / H }; };
 
+  // Two fingers resize and turn the selected clip, wherever they touch.
+  const fingers = useRef(new Map<number, { x: number; y: number }>()), stop = useRef<(() => void) | null>(null);
+  const pinch = () => {
+    const [a, b] = [...fingers.current.keys()], c = id && findClip(ed.project, id)?.clip; if (!c || b === undefined) return; const base = { scale: c.scale, rotation: c.rotation }, span = () => { const p = fingers.current.get(a)!, q = fingers.current.get(b)!; return { gap: Math.max(8, Math.hypot(p.x - q.x, p.y - q.y)), turn: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI }; }, from = span();
+    const move = (m: PointerEvent) => { if (!fingers.current.has(m.pointerId)) return; fingers.current.set(m.pointerId, { x: m.clientX, y: m.clientY }); const now = span(); let r = base.rotation + now.turn - from.turn; r = ((((r + 180) % 360) + 360) % 360) - 180; if (Math.abs(r - Math.round(r / 90) * 90) < 5) r = Math.round(r / 90) * 90; ed.draft(ed.propOps(c, { scale: Math.round(Math.max(0.02, Math.min(20, (base.scale * now.gap) / from.gap)) * 1000) / 1000, rotation: Math.round(r * 10) / 10 }), 'Resize on canvas'); };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); ed.commit(); }; addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  const touched = (ev: React.PointerEvent) => {
+    if (ev.pointerType === 'mouse') return false; const all = fingers.current; all.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const gone = (q: PointerEvent) => { if (q.pointerId !== ev.pointerId) return; all.delete(q.pointerId); removeEventListener('pointerup', gone); removeEventListener('pointercancel', gone); }; addEventListener('pointerup', gone); addEventListener('pointercancel', gone);
+    if (all.size === 2) { stop.current?.(); pinch(); } return all.size > 1;
+  };
+
   const drag = (ev: React.PointerEvent, move: (p: { x: number; y: number }, from: { x: number; y: number }, ev: PointerEvent) => void) => {
     ev.stopPropagation(); ev.preventDefault(); const from = at(ev); let moved = false;
     const m = (q: PointerEvent) => { const p = at(q); if (!moved && Math.hypot((p.x - from.x) * W, (p.y - from.y) * H) < 3) return; moved = true; move(p, from, q); };
-    const up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); setGuide({ x: false, y: false }); if (moved) ed.commit(); }, cancel = () => { ed.discard(); up(); };
+    const up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); stop.current = null; setGuide({ x: false, y: false }); if (moved) ed.commit(); }, cancel = () => { ed.discard(); up(); }; stop.current = cancel;
     addEventListener('pointermove', m); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
   };
   const down = (ev: React.PointerEvent) => {
+    if (touched(ev)) return;
     (document.activeElement as HTMLElement | null)?.blur(); if (ev.button || e.playing) { if (e.playing) e.pause(); return; } const p = at(ev), hit = boxes.filter(b => inside(b, p.x, p.y, W, H)).at(-1);
     if (!hit) { ed.select([]); return; } const c = findClip(ed.project, hit.id)?.clip; if (!c) return; const was = ed.selection.includes(hit.id); if (!was) ed.select([hit.id], true);
     // A full-frame shot only moves once it is selected, so a stray drag does not shift it.

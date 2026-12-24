@@ -4,6 +4,7 @@ import { IconButton } from '../controls.tsx';
 import { useEd } from '../editor.ts';
 import { lastExport } from '../exporting.ts';
 import { Icon } from '../icons.tsx';
+import { MenuButton } from '../pop.tsx';
 import { back } from '../shorts/shorts.ts';
 import { useSource } from '../shorts/Shorts.tsx';
 import { flip, theme } from './theme.ts';
@@ -17,8 +18,9 @@ export function TopBar() {
       <Path />
       <span className="grow" />
       <IconButton icon="undo" label={h.past.length ? `Undo: ${h.past.at(-1)!.label}` : 'Undo'} keys="Ctrl+Z" disabled={!h.past.length} onClick={() => e.undo()} /><IconButton icon="redo" label={h.future.length ? `Redo: ${h.future.at(-1)!.label}` : 'Redo'} keys="Ctrl+Shift+Z" disabled={!h.future.length} onClick={() => e.redo()} />
-      <IconButton icon="help" label="Help" keys="?" onClick={help.run} /><IconButton icon={look.icon} label={look.label} onClick={flip} />
-        <button type="button" className={`status ${on ? (agent.run || n || agent.working ? 'live' : 'ready') : 'off'}`} onClick={() => e.set({ dialog: 'connect' })}><i />{!on ? 'Connect agents' : agent.run ? `${NAMES[agent.provider]} is working` : n ? `${agent.agents[0].name} connected` : agent.providers?.[agent.provider].installed ? `${NAMES[agent.provider]} ready` : 'Connect agents'}</button>
+      <span className="if-wide"><IconButton icon="help" label="Help" keys="?" onClick={help.run} /><IconButton icon={look.icon} label={look.label} onClick={flip} />
+        <button type="button" className={`status ${on ? (agent.run || n || agent.working ? 'live' : 'ready') : 'off'}`} onClick={() => e.set({ dialog: 'connect' })}><i />{!on ? 'Connect agents' : agent.run ? `${NAMES[agent.provider]} is working` : n ? `${agent.agents[0].name} connected` : agent.providers?.[agent.provider].installed ? `${NAMES[agent.provider]} ready` : 'Connect agents'}</button></span>
+      <span className="if-phone"><MenuButton icon="more" label="Help and settings" items={() => [help, look, { label: 'Connect agents', icon: 'spark', run: () => e.set({ dialog: 'connect' }) }]} /></span>
       <button type="button" className="btn primary" disabled={!e.length} onClick={() => e.set({ dialog: 'export' })}><Icon name="export" />{job ? `${Math.round(job.done * 100)}%` : 'Export'}</button>
     </header>
   );

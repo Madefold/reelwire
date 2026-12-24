@@ -23,7 +23,7 @@ export function ListenOptions() {
     {files.length > 1 && <Select label="Listen to" value={files.some(m => m.id === wish.media) ? wish.media! : ''} options={[{ id: '', name: 'Every voice' }, ...files.map(m => ({ id: m.id, name: m.name }))]} onChange={v => { wish.media = v || undefined; ed.emit(); }} />}
     <Select label="Language" value={wish.language} options={LANGUAGES} onChange={v => { wish.language = v; ed.emit(); }} />
     {wish.language !== HINGLISH && <div className="field"><label>Accuracy</label><Segments label="Accuracy" value={size} options={[{ id: 'quick', name: 'Quick' }, { id: 'better', name: 'Better' }]} onChange={v => { wish.accurate = v === 'better'; localStorage.setItem('reelwire.speech', v === 'better' ? 'accurate' : 'fast'); ed.emit(); }} /></div>}
-    <p className="note">{here ? 'Your video stays on this computer.' : `Your video stays on this computer. The first time takes a download of ${MODELS[size].mb} MB.`}</p>
+    <p className="note">{here ? 'Your video stays on this device.' : `Your video stays on this device. The first time takes a download of ${MODELS[size].mb} MB.`}</p>
   </>;
 }
 export const Hearing = ({ job }: { job: Job }) => <Progress job={job} doing="Listening" />;

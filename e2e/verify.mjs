@@ -134,7 +134,7 @@ try {
     await p.getByRole('tab', { name: 'Transitions' }).click();
     await p.waitForTimeout(300);
     const note = await p.locator('.lib-body .note').first().textContent();
-    assert.match(note ?? '', /Click to use one at the cut at \d\d:\d\d/i, `got note: ${note}`);
+    assert.match(note ?? '', /Pick one for the cut at \d\d:\d\d/, `got note: ${note}`);
     if (SHOTS) await p.screenshot({ path: join(SHOTS, 'cuts-fixed.png') });
   });
   await check('split, undo, redo, ripple delete and keyframes work', async () => {

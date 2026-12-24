@@ -37,6 +37,8 @@ export class Editor {
   jobs = new Map<number, Job>();
   side: SideTab = 'agent';
   lib: LibTab = 'media';
+  /** Small screens have room for the timeline or one panel. This is the panel, if there is one; larger screens show everything. */
+  panel: 'lib' | 'side' | null = null;
   dialog: Dialog = null;
   /** What takes background noise away. It is downloaded the first time somebody wants it. */
   remover: { state: 'none' | 'loading' | 'ready' | 'failed'; done: number; why?: string } = { state: 'none', done: 0 };
@@ -79,7 +81,7 @@ export class Editor {
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   onFrame(f: (n: number) => void) { this.ticks.add(f); f(this.frame); return () => { this.ticks.delete(f); }; }
   onBoxes(f: () => void) { this.boxed.add(f); return () => { this.boxed.delete(f); }; }
-  set(patch: Partial<Pick<Editor, 'side' | 'lib' | 'dialog' | 'magnet' | 'snap' | 'alike'>>) { Object.assign(this, patch); if (patch.magnet !== undefined) localStorage.setItem('reelwire.magnet', patch.magnet ? '1' : '0'); if (patch.snap !== undefined) localStorage.setItem('reelwire.snap', patch.snap ? '1' : '0'); this.emit(); }
+  set(patch: Partial<Pick<Editor, 'side' | 'lib' | 'panel' | 'dialog' | 'magnet' | 'snap' | 'alike'>>) { if (patch.lib) this.panel = 'lib'; if (patch.side) this.panel = 'side'; Object.assign(this, patch); if (patch.magnet !== undefined) localStorage.setItem('reelwire.magnet', patch.magnet ? '1' : '0'); if (patch.snap !== undefined) localStorage.setItem('reelwire.snap', patch.snap ? '1' : '0'); this.emit(); }
   watch(made: Made) { this.watching = made; this.set({ dialog: 'watch' }); }
   emit() { for (const f of this.subs) f(); }
   private setFrame(f: number) { this.frame = f; for (const t of this.ticks) t(f); }
@@ -181,7 +183,7 @@ export class Editor {
     this.halt(); for (const j of this.jobs.values()) if (!j.stays && j.state === 'running') j.cancel?.();
     // Shorts and the video they come from share their files, and work in the background goes on with them.
     const stay = new Set(p.media.map(m => m.id)); this.lent = new Set([...this.files.keys()].filter(id => !stay.has(id))); this.returnLent();
-    this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
+    this.pending = null; this.history = new History(p); this.selection = []; this.panel = null; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
     await Promise.all(p.media.map(async m => { const has = this.files.get(m.id); if (has && (this.strips.has(m.id) || this.levels.has(m.id))) return; const f = has ?? (await store.readMedia(m.id)); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
     this.send(0); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;

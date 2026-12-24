@@ -13,13 +13,17 @@ import { trackMenu } from './menus.ts';
 const icons: Record<Clip['type'], string> = { video: 'media', audio: 'wave', image: 'pic', text: 'text', generator: 'pic', adjustment: 'effects' };
 export type Part = 'body' | 'start' | 'end';
 
-export const Head = memo(function Head({ t, width, sound }: { t: Track; width: number; /** Something on this track can be heard. */ sound: boolean }) {
+export const Head = memo(function Head({ t, width, sound, main }: { t: Track; width: number; /** Something on this track can be heard. */ sound: boolean; main: boolean }) {
   const [menu, open] = useState<Spot | null>(null), [name, type] = useState<string | null>(null), rename = () => type(t.name), save = () => { if (name?.trim() && name.trim() !== t.name) ed.do([{ op: 'updateTrack', track: t.id, name: name.trim() }], 'Rename track'); type(null); };
+  const mute = () => ed.do([{ op: 'updateTrack', track: t.id, muted: !t.muted }], t.muted ? 'Unmute track' : 'Mute track'), hide = () => ed.do([{ op: 'updateTrack', track: t.id, hidden: !t.hidden }], t.hidden ? 'Show track' : 'Hide track');
+  // On a phone the whole head is one button, and what it does otherwise is in its menu.
+  if (width < 80) return <div className="head one" style={{ width }} onPointerDown={e => e.stopPropagation()}><button type="button" className={t.muted || t.hidden ? 'on' : ''} title={t.name} aria-label={t.name} aria-haspopup="menu" onClick={e => open(e.currentTarget)}><Icon name={t.hidden ? 'eyeoff' : t.muted ? 'mute' : t.id === 'captions' ? 'captions' : t.kind === 'audio' ? 'wave' : main ? 'media' : 'layers'} size={18} /></button>
+    {menu && <PopMenu at={menu} items={[...(sound ? [{ label: t.muted ? 'Unmute' : 'Mute', icon: t.muted ? 'sound' : 'mute', run: mute }] : []), ...(t.kind === 'visual' ? [{ label: t.hidden ? 'Show' : 'Hide', icon: t.hidden ? 'eye' : 'eyeoff', run: hide }] : []), null, ...trackMenu(t, rename).slice(1)]} label={t.name} onClose={() => open(null)} />}</div>;
   return <div className="head" style={{ width }} onPointerDown={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); open({ x: e.clientX, y: e.clientY }); }}>
     {name === null ? <button type="button" className="track-name" title={`${t.name}: rename, move or delete`} aria-haspopup="menu" onClick={e => open(e.currentTarget)} onDoubleClick={rename}>{t.name}</button>
       : <input autoFocus className="track-name" type="text" aria-label="Track name" value={name} maxLength={40} onFocus={e => e.target.select()} onChange={e => type(e.target.value)} onBlur={save} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') save(); if (e.key === 'Escape') type(null); }} />}
-    {sound && <IconButton icon={t.muted ? 'mute' : 'sound'} label={t.muted ? `Unmute ${t.name}` : `Mute ${t.name}`} on={t.muted} onClick={() => ed.do([{ op: 'updateTrack', track: t.id, muted: !t.muted }], t.muted ? 'Unmute track' : 'Mute track')} />}
-    {t.kind === 'visual' && <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} label={t.hidden ? `Show ${t.name}` : `Hide ${t.name}`} on={t.hidden} onClick={() => ed.do([{ op: 'updateTrack', track: t.id, hidden: !t.hidden }], t.hidden ? 'Show track' : 'Hide track')} />}
+    {sound && <IconButton icon={t.muted ? 'mute' : 'sound'} label={t.muted ? `Unmute ${t.name}` : `Mute ${t.name}`} on={t.muted} onClick={mute} />}
+    {t.kind === 'visual' && <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} label={t.hidden ? `Show ${t.name}` : `Hide ${t.name}`} on={t.hidden} onClick={hide} />}
     {menu && <PopMenu at={menu} items={trackMenu(t, rename)} label={t.name} onClose={() => open(null)} />}
   </div>;
 });
