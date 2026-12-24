@@ -83,11 +83,13 @@ function Handles({ w: W, h: H }: { w: number; h: number }) {
     drag(ev, (q, from, k) => { let x = ox + q.x - from.x, y = oy + q.y - from.y; const sx = !k.altKey && Math.abs(x) < 7 / W, sy = !k.altKey && Math.abs(y) < 7 / H; if (sx) x = 0; if (sy) y = 0; setGuide({ x: sx, y: sy }); const r = (n: number) => Math.round(n * 10000) / 10000; ed.draft(ed.propOps(c, { x: r(x), y: r(y) }), 'Move on canvas'); });
   };
   const scale = (ev: React.PointerEvent) => { if (!clip || !box) return; const c = clip, b = box, base = b.w && clip.scale ? clip.scale : 1, cx = b.x, cy = b.y; drag(ev, (q, from) => { const d = (p: { x: number; y: number }) => Math.hypot((p.x - cx) * W, (p.y - cy) * H); ed.draft(ed.propOps(c, { scale: Math.round(Math.max(0.02, Math.min(20, (base * d(q)) / Math.max(1, d(from)))) * 1000) / 1000 }), 'Resize on canvas'); }); };
-  const turn = (ev: React.PointerEvent) => { if (!clip || !box) return; const c = clip, b = box; drag(ev, (q, _f, k) => { let a = (Math.atan2((q.y - b.y) * H, (q.x - b.x) * W) * 180) / Math.PI + 90; if (a > 180) a -= 360; const near = Math.round(a / 45) * 45; if (!k.altKey && Math.abs(a - near) < 4) a = near; ed.draft(ed.propOps(c, { rotation: Math.round(a * 10) / 10 }), 'Rotate on canvas'); }); };
+  const turn = (ev: React.PointerEvent) => { if (!clip || !box) return; const c = clip, b = box; drag(ev, (q, _f, k) => { let a = (Math.atan2((q.y - b.y) * H, (q.x - b.x) * W) * 180) / Math.PI - 90; if (a <= -180) a += 360; /* The handle hangs below the clip. */ const near = Math.round(a / 45) * 45; if (!k.altKey && Math.abs(a - near) < 4) a = near; ed.draft(ed.propOps(c, { rotation: Math.round(a * 10) / 10 }), 'Rotate on canvas'); }); };
+  // Below a clip that reaches the bottom edge are the buttons of the player.
+  const inner = !!box && box.y * H + Math.cos((box.r * Math.PI) / 180) * ((box.h * H) / 2 + 26) > H;
   return (
     <div className="handles" ref={ref} onPointerDown={down} onDoubleClick={ev => { const q = at(ev), hit = boxes.findLast(b => inside(b, q.x, q.y, W, H) && findClip(ed.project, b.id)?.clip.type === 'text'); if (hit) { ed.select([hit.id], true); editText(); } }} data-testid="handles">
       {guide.x && <i className="guide gx" />}{guide.y && <i className="guide gy" />}
-      {box && clip && clip.type !== 'generator' && clip.type !== 'adjustment' && <div className="box" style={{ left: box.x * W, top: box.y * H, width: box.w * W, height: box.h * H, transform: `translate(-50%,-50%) rotate(${box.r}deg)` }}>{['tl', 'tr', 'bl', 'br'].map(k => <b key={k} className={k} onPointerDown={scale} />)}<em onPointerDown={turn} title="Rotate" /></div>}
+      {box && clip && clip.type !== 'generator' && clip.type !== 'adjustment' && <div className="box" style={{ left: box.x * W, top: box.y * H, width: box.w * W, height: box.h * H, transform: `translate(-50%,-50%) rotate(${box.r}deg)` }}>{['tl', 'tr', 'bl', 'br'].map(k => <b key={k} className={k} onPointerDown={scale} />)}<em className={inner ? 'inner' : ''} onPointerDown={turn} title="Rotate" /></div>}
     </div>
   );
 }
