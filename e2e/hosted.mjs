@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { choose } from './lib.mjs';
+import { choose, chrome } from './lib.mjs';
 import { flags, serve } from './site.mjs';
-const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright'), [video, live] = process.argv.slice(2), OUT = process.env.OUT ?? tmpdir(), dir = mkdtempSync(join(tmpdir(), 'reelwire-hosted-'));
-const site = live ? null : await serve(8791), url = live ?? site.url, args = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', ...(live ? [] : flags(8791))];
-const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args, ignoreDefaultArgs: ['--disable-gpu'], viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const [video, live] = process.argv.slice(2), OUT = process.env.OUT ?? tmpdir(), dir = mkdtempSync(join(tmpdir(), 'reelwire-hosted-'));
+const site = live ? null : await serve(8791), url = live ?? site.url;
+const ctx = await chrome(dir, { args: live ? [] : flags(8791) });
 try {
   const p = ctx.pages()[0], errors = [], bad = [], socks = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.on('response', r => r.status() >= 400 && bad.push(`${r.status()} ${r.url()}`)); p.on('websocket', w => socks.push(w.url()));
   const t = Date.now(); await p.goto(`${url}?debug`); await p.waitForFunction(() => crossOriginIsolated && window.ed && !ed.loading, null, { timeout: 30000 }); await p.waitForTimeout(500); console.log(`ok  opens, several threads allowed (${Date.now() - t} ms)`);

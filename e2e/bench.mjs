@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { start } from './lib.mjs';
 
 const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
-const x = await start({ port: 4794 });
+const x = await start({ port: 4775 });
 try {
   const { p } = x;
   await p.evaluate(() => {

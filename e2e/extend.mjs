@@ -1,7 +1,7 @@
 // Scrubbing speed, and importing the example extension pack through the interface.
 import assert from 'node:assert/strict';
 import { start } from './lib.mjs';
-const [video] = process.argv.slice(2), OUT = process.env.OUT ?? '/tmp', x = await start({ port: 4792 }), { p } = x;
+const [video] = process.argv.slice(2), OUT = process.env.OUT ?? '/tmp', x = await start({ port: 4777 }), { p } = x;
 try {
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.drop').click()]); await fc.setFiles(video); await p.waitForFunction(() => ed.length > 0); await p.waitForTimeout(3000);
   const r = await p.locator('[data-testid=ruler]').boundingBox(); await p.evaluate(() => { window.seen = []; const old = ed.view.onevent; ed.view.onevent = e => { if (e.ev === 'frame') window.seen.push(e.frame); old(e); }; });

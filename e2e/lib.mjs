@@ -3,6 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+/** Chrome draws with the picture chip of this computer. Where there is none, as on GitHub, REELWIRE_TEST_GPU=none lets the processor do it. */
+const DRAW = ['--ignore-gpu-blocklist', ...(process.env.REELWIRE_TEST_GPU === 'none' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : [])])];
+/** A real Chrome without a window, with its own profile in `dir`. */
+export async function chrome(dir, { args = [], ...o } = {}) { const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright-core'); return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o }); }
+
 /**
  * Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile.
  * `phone` gives it a small screen, fingers and a dense display.
@@ -10,11 +15,11 @@ import { join, resolve } from 'node:path';
  * With `keep` the browser stores the editor's own files, as it does for people. All other checks leave that out, so that nothing runs beside them.
  */
 export async function start({ port = 4799, home, phone = false, viewport = phone ? { width: 360, height: 740 } : { width: 1440, height: 900 }, page = true, models = false, keep = false, args = [] } = {}) {
-  const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright'), dir = mkdtempSync(join(tmpdir(), 'reelwire-e2e-')), H = home ?? join(dir, 'home'), url = `http://localhost:${port}`;
+  const dir = mkdtempSync(join(tmpdir(), 'reelwire-e2e-')), H = home ?? join(dir, 'home'), url = `http://localhost:${port}`;
   const bridge = spawn(process.execPath, ['dist/bridge/cli.js', '--no-open'], { env: { ...process.env, REELWIRE_PORT: String(port), REELWIRE_HOME: H, REELWIRE_NO_OPEN: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${url}/health`)).ok) break; } catch { await new Promise(r => setTimeout(r, 100)); } }
   if (!page) return { url, port, home: H, dir, bridge, close: async () => { bridge.kill(); rmSync(dir, { recursive: true, force: true }); } };
-  const ctx = await chromium.launchPersistentContext(models ? resolve(process.env.REELWIRE_TEST_MODELS ?? 'e2e/models', String(port)) : join(dir, 'profile'), { channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', ...args], ignoreDefaultArgs: ['--disable-gpu'], viewport, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}), acceptDownloads: true, serviceWorkers: keep ? 'allow' : 'block' });
+  const ctx = await chrome(models ? resolve(process.env.REELWIRE_TEST_MODELS ?? 'e2e/models', String(port)) : join(dir, 'profile'), { args, viewport, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}), serviceWorkers: keep ? 'allow' : 'block' });
   const p = ctx.pages()[0] ?? await ctx.newPage(), errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading);
   if (models) { await p.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); const root = await navigator.storage.getDirectory(); for await (const n of root.keys()) await root.removeEntry(n, { recursive: true }).catch(() => {}); }); await p.goto(`${url}/?debug`); await p.waitForFunction(() => window.ed && !window.ed.loading); }

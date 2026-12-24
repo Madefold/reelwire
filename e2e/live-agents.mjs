@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { choose, start } from './lib.mjs';
 
 const which = process.argv[2] ? [process.argv[2]] : ['claude', 'codex'];
-const x = await start({ port: 4795 });
+const x = await start({ port: 4774 });
 try {
   const { p } = x;
   await p.getByRole('button', { name: 'Open the sample' }).click();

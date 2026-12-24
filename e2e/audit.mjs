@@ -6,7 +6,7 @@ const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
 const OUT = process.env.OUT ?? '/tmp/reelwire-audit';
 mkdirSync(OUT, { recursive: true });
 
-const x = await start({ port: 4796, viewport: { width: 1280, height: 720 } });
+const x = await start({ port: 4773, viewport: { width: 1280, height: 720 } });
 try {
   const { p } = x;
   const shot = async name => { await p.waitForTimeout(300); await p.screenshot({ path: join(OUT, `${name}.png`) }); };

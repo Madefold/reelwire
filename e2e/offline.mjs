@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checks, start } from './lib.mjs';
+import { checks, chrome, start } from './lib.mjs';
 import { flags, serve } from './site.mjs';
 
-const { test, done } = checks(), dir = mkdtempSync(join(tmpdir(), 'reelwire-offline-')), { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
+const { test, done } = checks(), dir = mkdtempSync(join(tmpdir(), 'reelwire-offline-'));
 /** The same editor under other file names, as after a change. The old files are gone from the server. */
 function another(to, title) {
   cpSync('dist/web', to, { recursive: true }); const names = readdirSync(join(to, 'assets')), next = n => n.replace(/-[\w-]{2}([\w-]{6}\.\w+)$/, `-${title.slice(0, 2)}$1`), swap = f => { let s = readFileSync(f, 'utf8'); for (const n of names) s = s.replaceAll(n, next(n)); writeFileSync(f, s); };
@@ -15,7 +15,7 @@ function another(to, title) {
 }
 another(join(dir, 'two'), 'two'); another(join(dir, 'three'), 'three');
 
-const site = await serve(8792), ctx = await chromium.launchPersistentContext(join(dir, 'profile'), { channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', ...flags(8792)], ignoreDefaultArgs: ['--disable-gpu'], viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+const site = await serve(8792), ctx = await chrome(join(dir, 'profile'), { args: flags(8792), viewport: { width: 1280, height: 800 } });
 const errors = [], watch = p => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_|WebSocket/.test(m.text()) && errors.push(m.text())); return p; }, p = watch(ctx.pages()[0]);
 const ready = (p, o) => p.waitForFunction(() => crossOriginIsolated && window.ed && !ed.loading, null, { timeout: 30000, ...o }), open = async (p, how = p => p.goto(`${site.url}?debug`)) => { const t = Date.now(); await how(p); await ready(p); return Date.now() - t; }, again = p => open(p, p => p.reload());
 /** The versions this browser has completely, the oldest first. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { start } from './lib.mjs';
 import { listShaders } from '../src/core/registry.ts';
 
-const x = await start({ port: 4793 }), { p } = x;
+const x = await start({ port: 4776 }), { p } = x;
 try {
   p.setDefaultTimeout(8000);
   await p.getByRole('button', { name: 'Open the sample' }).click();

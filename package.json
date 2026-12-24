@@ -25,6 +25,7 @@
     "start": "node scripts/start.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/run.mjs",
     "check": "npm run typecheck && npm test && npm run build",
     "publish:site": "npm run check && node scripts/publish-site.mjs"
   },
@@ -53,6 +54,7 @@
     "gifenc": "^1.0.3",
     "mediabunny": "^1.66.8",
     "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
