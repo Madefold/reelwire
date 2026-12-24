@@ -82,8 +82,8 @@ await test('exports GIF, MP3, WAV, WebM and a still picture', async () => {
   await form('webm'); d = await save(go, 'a.webm'); r.webm = d.bytes; assert.match(probe(d.out, '-show_entries', 'stream=codec_name').replace(/\s+/g, ' '), /vp9 opus|vp8 opus|av1 opus/);
   await form('png'); d = await save(go, 'a.png'); r.png = d.bytes; assert.equal(probe(d.out, '-show_entries', 'stream=width,height'), '1280,720'); for (const n of ['gif', 'mp3', 'wav', 'webm']) assert.equal(execFileSync('ffmpeg', ['-v', 'error', '-i', join(x.dir, `a.${n}`), '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString(), ''); return r;
 });
-await test('no panel has to be scrolled sideways', async () => {
-  const wrong = new Set(), look = async what => { await wait(120); for (const w of await p.evaluate(() => [...document.querySelectorAll('.lib-body, .side-body, .script-scroll, .transport, .top, .tl-bar')].filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1).map(e => `.${e.className} is ${e.scrollWidth} px wide and has ${e.clientWidth}`))) wrong.add(`${what}: ${w}`); };
+await test('no panel has to be scrolled sideways, and no label breaks in two', async () => {
+  const wrong = new Set(), look = async what => { await wait(120); for (const w of await p.evaluate(() => { const all = s => [...document.querySelectorAll(s)].filter(e => e.checkVisibility()); return [...all('.lib-body, .side-body, .script-scroll, .transport, .top, .tl-bar').filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `.${e.className} is ${e.scrollWidth} px wide and has ${e.clientWidth}`), ...all('.field > label').filter(e => e.offsetHeight > 30 || e.scrollWidth > e.offsetWidth + 1).map(e => `"${e.textContent}" does not fit in ${e.offsetWidth} px`)]; })) wrong.add(`${what}: ${w}`); };
   await fresh(); await run(['effect', 'transition', 'generator'].map(kind => ({ op: 'defineShader', def: { id: 'own', kind, name: 'Somebody made this with a long name', description: '', params: [], glsl: `vec4 ${kind === 'generator' ? 'generate(vec2 uv){return vec4(uv,0.,1.);}' : kind === 'effect' ? 'effect(vec2 uv){return src(uv);}' : 'transition(vec2 uv){return from(uv);}'}` } })));
   try {
     for (const width of [1440, 1280, 1024]) {
@@ -94,6 +94,17 @@ await test('no panel has to be scrolled sideways', async () => {
     }
   } finally { await p.evaluate(() => { ed.select([]); ed.set({ lib: 'media' }); }); await p.setViewportSize({ width: 1440, height: 900 }); }
   assert.equal([...wrong].join('; '), '');
+});
+await test('a low window keeps every tab, the picture and the timeline in sight', async () => {
+  const bar = p.getByRole('separator', { name: 'Timeline height' }), wrong = [], high = () => p.locator('.timeline').evaluate(e => e.offsetHeight);
+  const look = async what => { await wait(120); const r = await p.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(), nav = box('.library nav'); return { cut: [...document.querySelectorAll('.library nav button')].filter(b => { const r = b.getBoundingClientRect(); return r.top < nav.top || r.bottom > nav.bottom || b.scrollHeight > b.clientHeight + 1; }).map(b => b.textContent), stage: box('.stage').height, timeline: box('.timeline').height }; }); if (r.cut.length || r.stage < 250 || r.timeline < 170) wrong.push(`${what}: ${JSON.stringify(r)}`); };
+  try {
+    for (const dragged of [false, true]) {
+      if (dragged) { await p.setViewportSize({ width: 1440, height: 1200 }); const b = await p.locator('.divider').boundingBox(); await p.mouse.move(700, b.y + 2); await p.mouse.down(); await p.mouse.move(700, 300, { steps: 4 }); await p.mouse.up(); assert.ok((await high()) > 800); assert.equal(await bar.evaluate(e => e === document.activeElement), false, 'the arrow keys keep moving the orange line'); }
+      for (const [width, height] of [[1366, 650], [1280, 600], [1024, 540]]) { await p.setViewportSize({ width, height }); await look(`${width}x${height}${dragged ? ', dragged high on a big screen' : ''}`); }
+    }
+    assert.equal(wrong.join('\n'), ''); await p.setViewportSize({ width: 1440, height: 900 }); const h = await high(); await bar.focus(); await p.keyboard.press('ArrowDown'); assert.ok((await high()) < h, 'the arrow keys work too'); await bar.dblclick(); assert.equal(await high(), 292); await p.reload(); await p.waitForFunction(() => window.ed && !ed.loading); assert.equal(await high(), 292);
+  } finally { await p.setViewportSize({ width: 1440, height: 900 }); }
 });
 await test('a window that is higher than the screen can be scrolled by its bar, and closed from anywhere', async () => {
   try {

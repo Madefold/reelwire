@@ -24,7 +24,7 @@ import { Timeline } from './timeline/Timeline.tsx';
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'color', 'checkbox'].includes((t as HTMLInputElement).type)));
 
 export function App() {
-  const e = useEd(), [over, setOver] = useState(false), [height, setHeight] = useState(() => Number(localStorage.getItem('reelwire.timeline')) || 292), depth = useRef(0);
+  const e = useEd(), [over, setOver] = useState(false), [height, setHeight] = useState(() => Number(localStorage.getItem('reelwire.timeline'))), depth = useRef(0);
   useEffect(() => {
     const zoom = (d: string) => dispatchEvent(new CustomEvent('reelwire:zoom', { detail: d }));
     const key = (k: KeyboardEvent) => {
@@ -47,12 +47,15 @@ export function App() {
     return () => { removeEventListener('keydown', key); removeEventListener('copy', copied); removeEventListener('cut', copied); removeEventListener('paste', pasted); removeEventListener('pagehide', leave); removeEventListener('beforeunload', closing); document.removeEventListener('visibilitychange', seen); removeEventListener('focus', seen); removeEventListener('reelwire:dropped', dropped); };
   }, []);
   const files = (d: React.DragEvent) => !dragging.item && d.dataTransfer.types.includes('Files');
-  const resize = (ev: React.PointerEvent) => { ev.preventDefault(); const y = ev.clientY, h = height; let now = h; const m = (q: PointerEvent) => { now = Math.max(170, Math.min(innerHeight - 330, h + y - q.clientY)); setHeight(now); }, up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); localStorage.setItem('reelwire.timeline', String(now)); }; addEventListener('pointermove', m); addEventListener('pointerup', up); };
+  // How high the timeline is: 0 leaves it to the style sheet, which also keeps a dragged one inside the window.
+  const tall = (h: number) => { setHeight(h); if (h) localStorage.setItem('reelwire.timeline', String(h)); else localStorage.removeItem('reelwire.timeline'); }, reach = (h: number) => Math.round(Math.max(170, Math.min(innerHeight - 330, h))), shown = (bar: Element) => (bar.nextElementSibling as HTMLElement).offsetHeight;
+  const resize = (ev: React.PointerEvent) => { ev.preventDefault(); const y = ev.clientY, h = shown(ev.currentTarget), m = (q: PointerEvent) => { if (q.clientY !== y) tall(reach(h + y - q.clientY)); }, up = () => { removeEventListener('pointermove', m); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; addEventListener('pointermove', m); addEventListener('pointerup', up); addEventListener('pointercancel', up); };
+  const step = (k: React.KeyboardEvent) => { const by = { ArrowUp: 24, ArrowDown: -24 }[k.key]; if (!by) return; k.preventDefault(); k.stopPropagation(); tall(reach(shown(k.currentTarget) + by)); };
   return (
-    <div className="app" data-lib={e.lib} data-panel={e.panel ?? ''} style={{ '--tl': `${height}px` } as React.CSSProperties} onDragEnter={d => { if (files(d)) { depth.current++; setOver(true); } }} onDragLeave={d => { if (files(d) && --depth.current <= 0) { depth.current = 0; setOver(false); } }} onDragOver={d => { if (files(d)) d.preventDefault(); }}
+    <div className="app" data-lib={e.lib} data-panel={e.panel ?? ''} style={height ? { '--drag': `${height}px` } as React.CSSProperties : undefined} onDragEnter={d => { if (files(d)) { depth.current++; setOver(true); } }} onDragLeave={d => { if (files(d) && --depth.current <= 0) { depth.current = 0; setOver(false); } }} onDragOver={d => { if (files(d)) d.preventDefault(); }}
       onDrop={d => { if (!files(d)) return; d.preventDefault(); depth.current = 0; setOver(false); bring([...d.dataTransfer.files]); }}>
       <TopBar /><Library /><Stage /><Side />
-      <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline /><Dock />
+      <div className="divider" role="separator" aria-orientation="horizontal" aria-label="Timeline height" aria-valuenow={Math.round((height || 292) / innerHeight * 100)} tabIndex={0} onPointerDown={resize} onKeyDown={step} onDoubleClick={() => tall(0)} title="Drag to resize the timeline, double-click to reset it" /><Timeline /><Dock />
       {over && <div className="dropping"><b>Drop to import</b><span>Drop on the timeline to place it there</span></div>}
       <div className="toasts" role="status">{e.toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><span>{t.text}</span>{t.action && <button type="button" className="act" onClick={() => { t.action!.run(); e.dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Dismiss" onClick={() => e.dismiss(t.id)}><Icon name="close" size={13} /></button></div>)}</div>
       {e.dialog === 'projects' && <Projects />}{e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{(e.dialog === 'help' || e.dialog === 'keys') && <Help />}{e.question && <Ask key={e.question.title} q={e.question} />}
