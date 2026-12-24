@@ -106,6 +106,12 @@ await test('a low window keeps every tab, the picture and the timeline in sight'
     assert.equal(wrong.join('\n'), ''); await p.setViewportSize({ width: 1440, height: 900 }); const h = await high(); await bar.focus(); await p.keyboard.press('ArrowDown'); assert.ok((await high()) < h, 'the arrow keys work too'); await bar.dblclick(); assert.equal(await high(), 292); await p.reload(); await p.waitForFunction(() => window.ed && !ed.loading); assert.equal(await high(), 292);
   } finally { await p.setViewportSize({ width: 1440, height: 900 }); }
 });
+await test('what is said about a project goes when another one opens, problems stay', async () => {
+  const said = () => p.evaluate(() => ed.toasts.map(t => t.text)); await p.evaluate(() => { ed.toasts = []; ed.toast('Music can step back', false, { label: 'Turn on', run() {} }); ed.toast('The export did not finish', true); }); assert.equal((await said()).length, 2);
+  await p.evaluate(() => ed.create()); assert.deepEqual(await said(), ['The export did not finish']); await p.setViewportSize({ width: 1280, height: 600 });
+  try { await p.evaluate(() => ed.toast('Claude Code is connected')); await wait(200); const over = await p.evaluate(() => [...document.querySelectorAll('.stage button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.toasts'); }).map(b => b.textContent || b.ariaLabel)); assert.deepEqual(over, [], 'and a message covers no button of an empty project'); }
+  finally { await p.setViewportSize({ width: 1440, height: 900 }); await p.evaluate(() => { ed.toasts = []; ed.emit(); }); }
+});
 await test('a window that is higher than the screen can be scrolled by its bar, and closed from anywhere', async () => {
   try {
     await p.setViewportSize({ width: 1000, height: 480 }); await p.evaluate(() => ed.set({ dialog: 'help' })); const d = p.locator('dialog[open]'), close = d.getByRole('button', { name: 'Close', exact: true });

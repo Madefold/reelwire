@@ -188,7 +188,7 @@ export class Editor {
   /** Opens a project. False when another tab has it open. */
   async load(p: Project): Promise<boolean> {
     if (!(await this.claim(p.id))) { this.toast(`"${p.name}" is open in another tab. Close it there first.`, true); return false; }
-    this.halt(); for (const j of this.jobs.values()) if (!j.stays && j.state === 'running') j.cancel?.();
+    this.halt(); for (const j of this.jobs.values()) if (!j.stays && j.state === 'running') j.cancel?.(); this.toasts = this.toasts.filter(t => t.bad);
     // Shorts and the video they come from share their files, and work in the background goes on with them.
     const stay = new Set(p.media.map(m => m.id)); this.lent = new Set([...this.files.keys()].filter(id => !stay.has(id))); this.returnLent();
     this.pending = null; this.history = new History(p); this.selection = []; this.panel = null; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
