@@ -1,18 +1,13 @@
-import ortCode from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
-import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { VideoSampleSink, type VideoSample } from 'mediabunny';
-import { InferenceSession, Tensor, env } from 'onnxruntime-web/wasm';
 import type { Look, Seen } from '../../core/framing.ts';
 import type { Range } from '../../core/ranges.ts';
 import { openFile } from '../../engine/media.ts';
+import { Tensor, own, startModel, type InferenceSession } from '../../engine/onnx.ts';
 import { apart, coarse, newShot, stir } from './pictures.ts';
 import model from './yunet.onnx?url';
 import { modelSize, planes, readFaces } from './yunet.ts';
 
 /** Finds the faces in a video, a few pictures per second. The model is part of the app, so nothing is downloaded and nothing leaves the computer. */
-
-const here = (url: string) => new URL(url, self.location.href).href;
-env.wasm.wasmPaths = { mjs: here(ortCode), wasm: here(ortWasm) }; env.wasm.numThreads = self.crossOriginIsolated ? 2 : 1;
 
 /** Pixels on the longer side: what the model sees, and the copy that mouths are cut out of. */
 const SIDE = 480, COPY = 960;
@@ -24,7 +19,7 @@ const BLINK = 0.07;
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 const paint = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
 let finder: Promise<InferenceSession> | null = null;
-const ready = () => (finder ??= (async () => InferenceSession.create(new Uint8Array(await (await fetch(here(model))).arrayBuffer()), { executionProviders: ['wasm'] }))());
+const ready = () => (finder ??= own(model).then(m => startModel(m, 2)));
 
 /** Searches that nobody waits for any more. */
 const stopped = new Set<number>();

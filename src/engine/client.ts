@@ -1,7 +1,7 @@
 import type { Box } from './compositor.ts';
 import type { Api } from './worker.ts';
 
-export type EngineEvent = { ev: 'frame'; frame: number; exact: boolean; boxes?: Box[] } | { ev: 'ended' } | { ev: 'lost' } | { ev: 'back' } | { ev: 'error'; message: string } | { ev: 'progress'; job: number; done: number };
+export type EngineEvent = { ev: 'frame'; frame: number; exact: boolean; boxes?: Box[] } | { ev: 'ended' } | { ev: 'lost' } | { ev: 'back' } | { ev: 'error'; message: string } | { ev: 'progress'; job: number; done: number } | { ev: 'remover'; done: number };
 
 /** Typed calls into an engine worker. */
 export class Engine {

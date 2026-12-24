@@ -117,18 +117,31 @@ export class VideoReader {
   close() { this.chain = this.chain.then(() => this.reset()).catch(() => {}); }
 }
 
+/** A stretch of sound: the sample it begins at, and both sides. */
+export interface Piece { at: number; l: Float32Array; r: Float32Array }
+/** Where sound comes from: a file, or something that changes it on the way. */
+export interface Tap { rate: number; pieces: (from: number) => AsyncGenerator<Piece, void, unknown> }
+async function* decoded(track: InputAudioTrack, from: number): AsyncGenerator<Piece, void, unknown> {
+  for await (const a of new AudioSampleSink(track).samples(from)) {
+    const n = a.numberOfFrames, ch: Float32Array<ArrayBuffer>[] = [];
+    for (let c = 0; c < Math.min(6, a.numberOfChannels); c++) { const b = new Float32Array(n); a.copyTo(b, { planeIndex: c, format: 'f32-planar' }); ch.push(b); }
+    const at = Math.round(a.timestamp * track.sampleRate); a.close();
+    if (ch.length > 2) for (let i = 0; i < n; i++) { const mid = (ch[2][i] ?? 0) * 0.707; ch[0][i] += mid + (ch[4]?.[i] ?? 0) * 0.707; ch[1][i] += mid + (ch[5]?.[i] ?? 0) * 0.707; }
+    yield { at, l: ch[0], r: ch[1] ?? ch[0] };
+  }
+}
+
 /** Sound of one clip at any speed, read forward in small pieces. */
 export class AudioReader {
-  private it: AsyncGenerator<import('mediabunny').AudioSample, void, unknown> | null = null;
+  private it: AsyncGenerator<Piece, void, unknown> | null = null;
   private l = new Float32Array(0);
   private r = new Float32Array(0);
   private base = 0;
   private len = 0;
   private ended = false;
-  private src: Promise<{ sink: AudioSampleSink; rate: number } | null>;
-  lastUsed = 0;
-  constructor(pool: MediaPool, mediaId: string) {
-    this.src = pool.open(mediaId).then(async o => (o.audio && (await o.audio.canDecode()) ? { sink: new AudioSampleSink(o.audio), rate: o.audio.sampleRate } : null));
+  private src: Promise<Tap | null>;
+  constructor(pool: MediaPool, mediaId: string, tap?: Tap) {
+    this.src = tap ? Promise.resolve(tap) : pool.open(mediaId).then(async ({ audio }) => (audio && (await audio.canDecode()) ? { rate: audio.sampleRate, pieces: from => decoded(audio, from) } : null));
     this.src.catch(() => {});
   }
   private push(l: Float32Array, r: Float32Array, at: number) {
@@ -138,21 +151,17 @@ export class AudioReader {
     const off = at - this.base, skip = Math.max(0, -off);
     this.l.set(l.subarray(skip), off + skip); this.r.set(r.subarray(skip), off + skip); this.len = Math.max(this.len, end);
   }
-  private async ensure(from: number, to: number, src: { sink: AudioSampleSink; rate: number }) {
+  private async ensure(from: number, to: number, src: Tap) {
     if (!this.it || from < this.base || from > this.base + this.len + src.rate * 2) {
       await this.it?.return(); this.base = from; this.len = 0; this.ended = false; this.l.fill(0); this.r.fill(0);
-      this.it = src.sink.samples(Math.max(0, from / src.rate));
+      this.it = src.pieces(Math.max(0, from / src.rate));
     } else if (from - this.base > src.rate) {
       const cut = Math.min(from - this.base, this.len);
       this.l.copyWithin(0, cut, this.len); this.r.copyWithin(0, cut, this.len); this.l.fill(0, this.len - cut); this.r.fill(0, this.len - cut); this.base += cut; this.len -= cut;
     }
     while (!this.ended && this.base + this.len < to) {
       const s = await this.it.next(); if (s.done) { this.ended = true; break; }
-      const a = s.value, n = a.numberOfFrames, ch: Float32Array<ArrayBuffer>[] = [];
-      for (let c = 0; c < Math.min(6, a.numberOfChannels); c++) { const b = new Float32Array(n); a.copyTo(b, { planeIndex: c, format: 'f32-planar' }); ch.push(b); }
-      const at = Math.round(a.timestamp * src.rate); a.close();
-      if (ch.length > 2) for (let i = 0; i < n; i++) { const mid = (ch[2][i] ?? 0) * 0.707; ch[0][i] += mid + (ch[4]?.[i] ?? 0) * 0.707; ch[1][i] += mid + (ch[5]?.[i] ?? 0) * 0.707; }
-      this.push(ch[0], ch[1] ?? ch[0], at);
+      this.push(s.value.l, s.value.r, s.value.at);
     }
   }
   /** Fills `outL/outR` with `n` samples at `rate`, starting `start` seconds into the source. */

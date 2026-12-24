@@ -2,7 +2,8 @@ import { AudioSample, AudioSampleSource, CanvasSource, Mp3OutputFormat, Mp4Outpu
 import { projectFrames, type Project } from '../core/types.ts';
 import { dither } from './dither.ts';
 import { MediaPool } from './media.ts';
-import { Mixer, RATE } from './mixer.ts';
+import { OWN, remover } from './clean/cleaner.ts';
+import { Mixer, RATE, cleaned } from './mixer.ts';
 import { Renderer } from './renderer.ts';
 import { GIF, SOUND_BITS, guessBytes, outputSize, soundOnly, videoBits, type Format, type Quality } from './sizes.ts';
 
@@ -15,7 +16,7 @@ let aac = false, mp3 = false;
 const encoders = new Set<Worker>();
 function watchWorkers() {
   const Plain = self.Worker;
-  self.Worker = class extends Plain { constructor(url: string | URL, o?: WorkerOptions) { super(url, o); encoders.add(this); } override terminate() { encoders.delete(this); super.terminate(); } };
+  self.Worker = class extends Plain { constructor(url: string | URL, o?: WorkerOptions) { super(url, o); if (o?.name !== OWN) encoders.add(this); } override terminate() { encoders.delete(this); super.terminate(); } };
 }
 async function pickAudio(format: Format): Promise<AudioCodec> {
   if (format === 'webm') return 'opus'; if (format === 'wav') return 'pcm-s16';
@@ -62,7 +63,7 @@ async function attempt(p: Project, pool: MediaPool, o: ExportOptions, progress: 
   const t0 = performance.now(), total = projectFrames(p) / p.fps, from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), seconds = to - from, took = () => (performance.now() - t0) / 1000;
   if (seconds <= 0) throw new Error('There is nothing on the timeline to export');
   if (o.format === 'gif') return moving(p, pool, o, from, seconds, progress, signal, took);
-  const only = soundOnly(o.format), fps = o.fps ?? p.fps, sound = only || (o.audio !== false && heard(p)); if (only && !heard(p)) throw new Error('There is no sound on the timeline to export');
+  const only = soundOnly(o.format), fps = o.fps ?? p.fps, sound = only || (o.audio !== false && heard(p)); if (only && !heard(p)) throw new Error('There is no sound on the timeline to export'); if (sound && cleaned(p)) await remover.load();
   const { width, height } = only ? { width: 0, height: 0 } : outputSize(p, o.height), bitrate = videoBits(width, height, fps, o.quality), codecs: VideoCodec[] = only ? [] : o.format === 'webm' ? ['vp9', 'vp8'] : ['avc'];
   let codec: VideoCodec | null = null; for (const c of codecs) if (await canEncodeVideo(c, { width, height, bitrate })) { codec = c; break; }
   if (!codec && !only) throw new Error(`This browser cannot encode ${o.format.toUpperCase()} at ${width}x${height}. Try ${o.format === 'mp4' ? 'WebM' : 'MP4'} or a smaller size.`);

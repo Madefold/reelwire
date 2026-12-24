@@ -1,10 +1,14 @@
-import { AudioSampleSink, EncodedPacketSink, VideoSampleSink, type VideoSample } from 'mediabunny';
+import { EncodedPacketSink, VideoSampleSink, type VideoSample } from 'mediabunny';
 import { evaluate } from '../core/evaluate.ts';
 import { defaultParams } from '../core/ops.ts';
+import { merge, type Range } from '../core/ranges.ts';
+import { loudnessOf } from '../core/sound.ts';
 import { projectFrames, type Media, type Project, type ShaderDef } from '../core/types.ts';
+import { remover } from './clean/cleaner.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
+import { measure, type Measured } from './measure.ts';
 import { AudioReader, GLANCE, MediaPool, openFile, type Small } from './media.ts';
-import { Mixer } from './mixer.ts';
+import { Mixer, cleaned } from './mixer.ts';
 import { Renderer } from './renderer.ts';
 import { fontArrived, privateName } from './text.ts';
 
@@ -82,6 +86,12 @@ let ear: { id: string; reader: AudioReader } | null = null, rest: ReturnType<typ
 /** Takes away what is too high for 16,000 values a second. Otherwise it would come back as noise. */
 const LOW = (() => { const edge = 24, at = Array.from({ length: 2 * edge + 1 }, (_, i) => { const x = i - edge, s = x ? Math.sin((Math.PI * x * 0.92) / 3) / (Math.PI * x) : 0.92 / 3; return s * (0.5 + 0.5 * Math.cos((Math.PI * x) / (edge + 1))); }), all = at.reduce((n, v) => n + v, 0); return { edge, at: Float32Array.from(at, v => v / all) }; })();
 
+const measures = new Map<string, Promise<Measured>>();
+const listen = (id: string) => { let m = measures.get(id); if (!m) { measures.set(id, (m = measure(pool, id))); m.catch(() => measures.delete(id)); } return m; };
+remover.onload = done => post({ ev: 'remover', done });
+/** For listening to a mix. It is better without noise, but works with it too. */
+const cleanIfPossible = async (p: Project) => { if (cleaned(p)) await remover.load().catch(() => {}); };
+
 const api = {
   async fonts(list: FontFile[]) {
     for (const f of list) { const id = `${f.family} ${f.part}`, part = parts.get(id); if (part) part.files.push(f); else parts.set(id, { family: f.family, part: f.part, files: [f], letters: new RegExp(`[${f.range.replace(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?,?/gi, (_, a: string, b?: string) => `\\u{${a}}${b ? `-\\u{${b}}` : ''}`)}]`, 'u') }); }
@@ -97,7 +107,7 @@ const api = {
   async crash(ms: number) { const x = view?.comp.gl.getExtension('WEBGL_lose_context'); x?.loseContext(); await new Promise(r => setTimeout(r, ms)); x?.restoreContext(); },
   async resize(w: number, h: number) { view?.comp.resize(w, h); wanted ??= Math.max(0, last); void pump(); },
   async project(p: Project, frame?: number) { project = p; otherLetters(p); if (frame !== undefined && !playing) ask(frame); else { if (!playing) wanted = Math.max(0, last); void pump(); } },
-  async file(id: string, f: Blob | null) { if (f) pool.set(id, f); else pool.drop(id); if (!playing && last >= 0) { wanted = last; void pump(); } },
+  async file(id: string, f: Blob | null) { if (f !== pool.files.get(id)) { measures.delete(id); mixer.forget(id); } if (f) pool.set(id, f); else pool.drop(id); if (!playing && last >= 0) { wanted = last; void pump(); } },
   async seek(frame: number) { ask(frame); },
   async prepare(frame: number) { const p = need(); view?.prime(p, frame - 1, p.fps); if (view) for (const it of evaluate(p, frame)) void it; },
   async go(wall: number, frame: number) { playing = { wall, frame }; last = -1; stats.drawn = stats.skipped = stats.ms = 0; tick(); },
@@ -105,11 +115,13 @@ const api = {
   async stats() { return { ...stats, uploads: view?.comp.uploads ?? 0 }; },
   // Audition an alternate edit without changing the preview or the export project.
   audition: (p: Project, start: number, n: number) => inTurn(async () => {
-    const m = new Mixer(pool);
-    try { return await m.mix(p, start, n); }
+    const m = new Mixer(pool); await cleanIfPossible(p);
+    try { return await m.mix(p, start, n, true); }
     finally { m.reset(); }
   }),
-  async mix(start: number, n: number) { return mixer.mix(need(), start, n); },
+  async mix(start: number, n: number) { return mixer.mix(need(), start, n, true); },
+  /** Gets the noise remover ready. The first time it has to be downloaded. */
+  async remover() { await remover.load(); },
 
   /** What a file is. `note` says what will be missing, in words for people. */
   async probe(f: Blob, name: string): Promise<Omit<Media, 'id' | 'stored'> & { note?: string }> {
@@ -152,20 +164,9 @@ const api = {
   },
   async glance(id: string, list: Small[]) { pool.glance(id, list); },
   /** Loudness every 10 ms: peak and RMS pairs of the loudest channel. Drives waveforms and silence detection. */
-  async levels(id: string) {
-    const o = await pool.open(id); if (!o.audio) return new Float32Array(0);
-    const rate = o.audio.sampleRate, step = rate / 100, n = Math.ceil((await o.audio.computeDuration()) * 100), out = new Float32Array(n * 2), count = new Float32Array(n), sums: Float32Array[] = []; let buf = new Float32Array(0);
-    for await (const s of new AudioSampleSink(o.audio).samples()) {
-      const len = s.numberOfFrames, at = Math.round(s.timestamp * rate); if (buf.length < len) buf = new Float32Array(len);
-      for (let c = 0; c < s.numberOfChannels; c++) {
-        s.copyTo(buf, { planeIndex: c, format: 'f32-planar' }); const sum = (sums[c] ??= new Float32Array(n));
-        for (let i = 0; i < len; i++) { const b = Math.floor((at + i) / step); if (b < 0 || b >= n) continue; const v = buf[i], a = v < 0 ? -v : v; if (a > out[b * 2]) out[b * 2] = a; sum[b] += v * v; if (!c) count[b]++; }
-      }
-      s.close();
-    }
-    for (let b = 0; b < n; b++) if (count[b]) out[b * 2 + 1] = Math.sqrt(sums.reduce((m, q) => Math.max(m, q[b]), 0) / count[b]);
-    return out;
-  },
+  async levels(id: string) { return (await listen(id)).levels.slice(); },
+  /** How loud these stretches of a file are together, in LUFS. */
+  async loud(id: string, parts: Range[]) { const { power } = await listen(id); return loudnessOf(merge(parts).flatMap(([a, b]) => [...power.subarray(Math.max(0, Math.floor(a * 10)), Math.ceil(b * 10))])); },
   /** One picture showing several moments, labelled with their times. */
   sheet: (times: number[], width: number, p: Project = need()) => inTurn(async () => {
     const r = quiet(), cols = times.length <= 1 ? 1 : times.length <= 4 ? 2 : times.length <= 9 ? 3 : 4, w = Math.round(width / cols), h = Math.max(2, Math.round((w * p.height) / p.width)), rows = Math.ceil(times.length / cols);
@@ -192,8 +193,8 @@ const api = {
   }),
   /** RMS loudness of the finished mix, one value every 20 ms. */
   loudness: (from: number, to: number) => inTurn(async () => {
-    const p = need(), m = new Mixer(pool), out = new Float32Array(Math.max(0, Math.ceil((to - from) * 50))); let i = 0;
-    for (let s = from; s < to - 1e-6; s += 5) { const n = Math.round(Math.min(5, to - s) * 48000), [l, r] = await m.mix(p, Math.round(s * 48000), n); for (let a = 0; a < n && i < out.length; a += 960, i++) { let e = 0; const b = Math.min(n, a + 960); for (let k = a; k < b; k++) e += l[k] * l[k] + r[k] * r[k]; out[i] = Math.sqrt(e / 2 / (b - a)); } }
+    const p = need(), m = new Mixer(pool), out = new Float32Array(Math.max(0, Math.ceil((to - from) * 50))); let i = 0; await cleanIfPossible(p);
+    for (let s = from; s < to - 1e-6; s += 5) { const n = Math.round(Math.min(5, to - s) * 48000), [l, r] = await m.mix(p, Math.round(s * 48000), n, true); for (let a = 0; a < n && i < out.length; a += 960, i++) { let e = 0; const b = Math.min(n, a + 960); for (let k = a; k < b; k++) e += l[k] * l[k] + r[k] * r[k]; out[i] = Math.sqrt(e / 2 / (b - a)); } }
     m.reset(); return out;
   }),
   /** A stretch of one file as mono sound with 16,000 values a second, which is what speech models want. */
