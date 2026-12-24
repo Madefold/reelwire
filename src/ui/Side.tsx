@@ -1,18 +1,25 @@
-import { Review } from './Review.tsx';
-import { sample } from '../core/evaluate.ts';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
-import type { ClipSettings, Op } from '../core/ops.ts';
-import { clipEnd, findClip, type Clip, type Param, type ParamValue, type TextProps } from '../core/types.ts';
-import { HOSTED, NAMES, agent, type Message } from './agent.ts';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { fontsOf } from '../core/fonts.ts';
+import { ANIMATIONS, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
+import type { Op } from '../core/ops.ts';
+import { writeCaption } from '../core/script.ts';
+import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
+import { pickFont } from './actions.ts';
+import { AnimatedSlider, Prop, Section, Switch, commit, draftAll, setAll } from './adjust.tsx';
+import { HOSTED, NAMES, agent, type Message } from './agent/link.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
 import { ed, useEd, type SideTab } from './editor.ts';
+import { croppable } from './faces/faces.ts';
+import { Follow } from './faces/Follow.tsx';
 import { Icon } from './icons.tsx';
+import { Picker } from './pop.tsx';
+import { Review } from './review/Review.tsx';
+import { Sound } from './sound/Sound.tsx';
 
 export function Side() {
   const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
   return (
-    <aside className="side" aria-label="Details">
+    <aside className="side" data-side={e.side} aria-label="Details">
       <div className="tabs" role="tablist">{tabs.map(t => <button type="button" role="tab" key={t.id} aria-selected={e.side === t.id} onClick={() => e.set({ side: t.id })}>{t.name}{t.id === 'agent' && agent.run && <i className="busy" />}</button>)}</div>
       <div className="side-body" role="tabpanel" key={e.side + (e.side === 'adjust' ? e.selection.join() : '')}>{e.side === 'adjust' ? <Adjust /> : e.side === 'agent' ? <Chat /> : e.side === 'review' ? <Review /> : <Past />}</div>
       <Composer />
@@ -21,27 +28,24 @@ export function Side() {
 }
 
 // --- adjust ----------------------------------------------------------------------------------------------------------
-function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec"><h3>{title}{extra}</h3>{children}</section>; }
-const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft([{ op: 'updateClips', clips: ids, set }], label);
-const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do([{ op: 'updateClips', clips: ids, set }], label);
-const commit = () => ed.commit();
-
 function Adjust() {
   const e = useEd(), clips = e.selection.map(id => findClip(e.project, id)?.clip).filter((c): c is Clip => !!c);
   if (!clips.length) return <ProjectSettings />;
-  const c = clips[0], ids = clips.map(x => x.id), all = (f: (x: Clip) => boolean) => clips.every(f), timed = all(x => x.type === 'video' || x.type === 'audio'), seen = all(x => x.type !== 'audio');
+  const c = clips[0], ids = clips.map(x => x.id), all = (f: (x: Clip) => boolean) => clips.every(f), timed = all(x => x.type === 'video' || x.type === 'audio'), moves = timed || all(x => x.type === 'image' && !!e.project.media.find(m => m.id === x.mediaId)?.duration), seen = all(x => x.type !== 'audio');
   return (
     <div className="adjust" key={ids.join()}>
       <p className="who">{clips.length > 1 ? `${clips.length} clips` : c.name}<span>{((clips.length > 1 ? clips.reduce((s, x) => s + x.duration, 0) : c.duration) / e.project.fps).toFixed(2)} s</span></p>
       {all(x => x.type === 'text') && <TextEdit clips={clips} ids={ids} />}
       {all(x => x.type === 'generator') && <Section title="Background"><Select label="Kind" value={c.generator!.type} options={listShaders(e.project, 'generator').map(d => ({ id: d.id, name: d.name }))} onChange={v => setAll(ids, { generator: { type: v } }, 'Change background')} /><Params defs={findShader(e.project, 'generator', c.generator!.type)?.params ?? []} values={c.generator!.params} draft={v => draftAll(ids, { generator: { params: v } }, 'Adjust background')} /></Section>}
-      {timed && <Section title="Speed and sound">
+      {moves && <Section>
         <Slider label="Speed" value={c.speed} min={0.25} max={4} step={0.05} unit="x" reset={1} onDraft={v => draftAll(ids, { speed: v }, 'Change speed')} onCommit={commit} />
-        {(c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <><Prop c={c} ids={ids} name="volume" label="Volume" min={0} max={2} scale={100} unit="%" reset={1} /><Slider label="Fade in" value={c.fadeIn} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeIn: v }, 'Fade in')} onCommit={commit} /><Slider label="Fade out" value={c.fadeOut} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeOut: v }, 'Fade out')} onCommit={commit} /></>}
+        {timed && c.speed !== 1 && <Switch label="Keep pitch" title="Off makes voices higher when faster and deeper when slower" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} />}
       </Section>}
+      {timed && (c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <Sound c={c} ids={ids} />}
       {seen && c.type !== 'adjustment' && <Section title="Position">
         <Prop c={c} ids={ids} name="scale" label="Size" min={0.05} max={3} scale={100} unit="%" reset={1} /><Prop c={c} ids={ids} name="x" label="Across" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="y" label="Down" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="rotation" label="Turn" min={-180} max={180} step={1} unit="°" reset={0} /><Prop c={c} ids={ids} name="opacity" label="Opacity" min={0} max={1} scale={100} unit="%" reset={1} />
-        {all(x => x.type === 'video' || x.type === 'image') && <Select label="Fit" value={c.fit} options={[{ id: 'contain', name: 'Show all of it' }, { id: 'cover', name: 'Fill the frame' }, { id: 'none', name: 'Original size' }]} onChange={v => setAll(ids, { fit: v }, 'Change fit')} />}
+        {all(x => x.type === 'video' || x.type === 'image') && <Select label="Fit" value={c.fit} options={[{ id: 'contain', name: 'Show all of it' }, { id: 'blur', name: 'Blurred background' }, { id: 'cover', name: 'Fill the frame' }, { id: 'none', name: 'Original size' }]} onChange={v => setAll(ids, { fit: v }, 'Change fit')} />}
+        {croppable(ids).length > 0 && <Follow ids={ids} />}
         <Select label="Blend" value={c.blend} options={[{ id: 'normal', name: 'Normal' }, { id: 'screen', name: 'Screen' }, { id: 'multiply', name: 'Multiply' }, { id: 'add', name: 'Add' }]} onChange={v => setAll(ids, { blend: v }, 'Change blend')} />
       </Section>}
       {seen && c.type !== 'adjustment' && <Section title="Animation"><Anim c={c} ids={ids} k="animIn" label="Arrive" /><Anim c={c} ids={ids} k="animOut" label="Leave" /></Section>}
@@ -51,56 +55,25 @@ function Adjust() {
   );
 }
 
-/** An animatable value. The diamond adds or removes a keyframe at the playhead. */
-function Prop({ c, ids, name, label, ...r }: { c: Clip; ids: string[]; name: 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume'; label: string; min: number; max: number; step?: number; scale?: number; unit?: string; reset?: number }) {
-  const draft = (v: number) => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ids, set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`);
-  return <AnimatedSlider c={c} name={name} base={c[name]} label={label} draft={draft} single={ids.length === 1} {...r} />;
-}
-
-type AnimatedProps = Omit<Parameters<typeof Slider>[0], 'onDraft' | 'onCommit' | 'value'> & {
-  c: Clip; name: string; base: number; draft: (v: number) => void; single: boolean;
-};
-
-function AnimatedSlider({ c, name, base, label, draft, single, ...r }: AnimatedProps) {
-  const [frame, setFrame] = useState(ed.frame), keys = c.keyframes[name] ?? [];
-  const animated = keys.length > 0;
-  useEffect(() => animated ? ed.onFrame(setFrame) : undefined, [animated]);
-  const fps = ed.project.fps, t = ((animated ? frame : ed.frame) - c.start) / fps;
-  const here = keys.find(k => Math.abs(k.t - t) < 0.5 / fps);
-  const inside = () => {
-    if (ed.frame >= c.start && ed.frame < clipEnd(c)) return true;
-    ed.toast('Move the orange line over the clip to edit a keyframe.');
-    return false;
-  };
-  const change = (v?: number): Op => {
-    const now = (ed.frame - c.start) / fps;
-    const hit = keys.find(k => Math.abs(k.t - now) < 0.5 / fps);
-    const next = keys.filter(k => k !== hit);
-    if (v !== undefined || !hit) next.push({ t: hit?.t ?? now, v: v ?? sample(keys, now, base), ease: hit ? hit.ease : 'inOut' });
-    return { op: 'setKeyframes', clip: c.id, prop: name, keys: next };
-  };
-  const toggle = () => { if (inside()) ed.do([change()], here ? 'Remove keyframe' : 'Add keyframe'); };
-  const adjust = (v: number) => {
-    if (!single || !animated) draft(v);
-    else if (inside()) ed.draft([change(v)], `Animate ${label.toLowerCase()}`);
-  };
-  return <Slider label={label} value={sample(keys, t, base)} {...r} onDraft={adjust} onCommit={commit} extra={single &&
-    <button type="button" className={`kf ${here ? 'on' : animated ? 'some' : ''}`} aria-label={`${here ? 'Remove' : 'Add'} ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
-}
-
+/** Fonts that come in several weights: from, to and the steps between. */
+const WEIGHTS: Record<string, [number, number, number]> = { Inter: [100, 900, 50], Montserrat: [100, 900, 50], 'Instrument Sans': [400, 700, 50], Poppins: [500, 800, 300] };
+const ADD = '+';
+const SPOKEN: { id: Spoken; name: string }[] = [{ id: 'color', name: 'Coloured word' }, { id: 'box', name: 'Box behind it' }, { id: 'grow', name: 'Small jump' }, { id: 'fill', name: 'All words so far' }, { id: 'appear', name: 'Words appear' }];
 function TextEdit({ clips, ids }: { clips: Clip[]; ids: string[] }) {
-  const t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text');
+  const e = useEd(), t = clips[0].text!, d = (v: Partial<TextProps>) => draftAll(ids, { text: v }, 'Edit text'), s = (v: Partial<TextProps>) => setAll(ids, { text: v }, 'Edit text'), caption = findClip(e.project, ids[0])?.track.id === 'captions', own = e.project.media.find(m => m.kind === 'font' && m.family === t.font)?.weights, weights = own ? [...own, 50] : WEIGHTS[t.font];
   return (
     <Section title="Text">
-      {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={e => d({ content: e.target.value })} onBlur={commit} />}
-      <Select label="Style" value="" options={[{ id: '', name: 'Apply a style' }, ...TEXT_STYLES.map(x => ({ id: x.id, name: x.name }))]} onChange={v => { if (v) setAll(ids, { textStyle: v }, 'Apply text style'); }} />
-      <Select label="Font" value={t.font} options={FONTS_LIST.map(f => ({ id: f, name: f }))} onChange={v => s({ font: v })} />
+      {clips.length === 1 && <textarea aria-label="Text" rows={Math.min(5, Math.max(2, t.content.split('\n').length))} value={t.content} onChange={x => ed.draft([{ op: 'updateClips', clips: ids, set: { text: { content: x.target.value } } }], 'Edit text')} onBlur={x => ed.commit(caption ? writeCaption(ed.history.project, ids[0], x.target.value).slice(1) : [])} />}
+      {caption && <div className="field"><label title="The look and the place of all captions, not only of this one">All captions</label><Toggle label="Change all captions together" on={e.alike} onChange={v => e.set({ alike: v })} /></div>}
+      <Select label="Style" value="" placeholder="Apply a style" options={TEXT_STYLES.filter(x => !!x.words === caption).map(x => ({ id: x.id, name: x.name }))} onChange={v => setAll(ids, { textStyle: v }, 'Apply text style')} />
+      <Select label="Font" value={t.font} options={[...fontsOf(e.project).map(f => ({ id: f, name: f, style: { fontFamily: `"${f}"` } })), { id: ADD, name: 'Add a font', note: 'TTF, OTF, WOFF' }]} onChange={v => (v === ADD ? void pickFont(font => s({ font })) : s({ font: v }))} />
       <div className="field checks"><label>Capitals</label><Toggle label="Capitals" on={t.uppercase} onChange={v => s({ uppercase: v })} /><label>Italic</label><Toggle label="Italic" on={t.italic} onChange={v => s({ italic: v })} /><label>Shadow</label><Toggle label="Shadow" on={t.shadow} onChange={v => s({ shadow: v })} /></div>
       <Slider label="Size" value={t.size} min={1} max={40} step={0.1} digits={1} onDraft={v => d({ size: v })} onCommit={commit} />
-      {(t.font === 'Inter' || t.font === 'Instrument Sans') && <Slider label="Weight" value={t.weight} min={t.font === 'Inter' ? 100 : 400} max={t.font === 'Inter' ? 900 : 700} step={50} onDraft={v => d({ weight: v })} onCommit={commit} />}
+      {weights && <Slider label="Weight" value={t.weight} min={weights[0]} max={weights[1]} step={weights[2]} onDraft={v => d({ weight: v })} onCommit={commit} />}
       <Color label="Colour" value={t.color} onDraft={v => d({ color: v })} onCommit={commit} />
-      <Color label="Box" value={t.background} onDraft={v => d({ background: v })} onCommit={commit} off={{ set: on => s({ background: on ? '#000000b8' : null }) }} />
+      <Color label="Box" clear value={t.background} onDraft={v => d({ background: v })} onCommit={commit} off={{ set: on => s({ background: on ? '#000000b8' : null }) }} />
       <Color label="Spoken word" value={t.highlight} onDraft={v => d({ highlight: v })} onCommit={commit} off={{ set: on => s({ highlight: on ? '#ffd84a' : null }) }} />
+      {t.highlight && <Select label="Shown as" value={t.spoken} options={SPOKEN} onChange={v => s({ spoken: v })} />}
       <Slider label="Outline" value={t.strokeWidth} min={0} max={30} step={1} onDraft={v => d({ strokeWidth: v })} onCommit={commit} />
       <Slider label="Spacing" value={t.letterSpacing} min={-0.1} max={0.5} step={0.01} reset={0} onDraft={v => d({ letterSpacing: v })} onCommit={commit} />
       <Slider label="Line height" value={t.lineHeight} min={0.8} max={2} step={0.05} onDraft={v => d({ lineHeight: v })} onCommit={commit} />
@@ -139,7 +112,7 @@ function Effects({ c, ids }: { c: Clip; ids: string[] }) {
 function ProjectSettings() {
   const e = useEd(), p = e.project;
   return <><p className="note">Select a clip to change it. These settings are for the whole video.</p><Section title="Video"><div className="field"><label>Size</label><span className="pair"><Dim v={p.width} k="width" /> x <Dim v={p.height} k="height" /></span></div><Select label="Frame rate" value={String(p.fps)} options={[...new Set([24, 25, 30, 50, 60, p.fps])].sort((a, b) => a - b).map(f => ({ id: String(f), name: `${f} per second` }))} onChange={v => ed.do([{ op: 'setProject', fps: Number(v) }], 'Change frame rate')} /><Color label="Background" value={p.background} onDraft={v => ed.draft([{ op: 'setProject', background: v }], 'Change background colour')} onCommit={commit} /></Section>
-    <Section title="Keys"><dl className="shortcuts"><dt>Space</dt><dd>Play or pause</dd><dt>S</dt><dd>Split at the orange line</dd><dt>Del</dt><dd>Delete</dd><dt>Ctrl+Z</dt><dd>Undo</dd><dt>/</dt><dd>Write to {NAMES[agent.provider]}</dd></dl><button type="button" className="link" onClick={() => e.set({ dialog: 'keys' })}>All keys</button></Section></>;
+    <div className="if-keys"><Section title="Keys"><dl className="shortcuts"><dt>Space</dt><dd>Play or pause</dd><dt>S</dt><dd>Split at the orange line</dd><dt>Del</dt><dd>Delete</dd><dt>Ctrl+Z</dt><dd>Undo</dd><dt>/</dt><dd>Write to {NAMES[agent.provider]}</dd></dl><button type="button" className="link" onClick={() => e.set({ dialog: 'keys' })}>All keys</button></Section></div></>;
 }
 function Dim({ v, k }: { v: number; k: 'width' | 'height' }) { const [t, set] = useState(String(v)); useEffect(() => set(String(v)), [v]); return <input className="dim" aria-label={k} value={t} inputMode="numeric" onChange={e => set(e.target.value)} onBlur={() => { const n = Number(t); if (n !== v && !(n >= 16 && ed.do([{ op: 'setProject', [k]: n }], 'Change size'))) set(String(v)); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />; }
 
@@ -174,13 +147,12 @@ function Prose({ text }: { text: string }) {
   return <>{blocks.map((b, i) => { const l = b.split('\n'); return l.every(x => /^\s*([-*]|\d+\.) /.test(x)) ? <ul key={i}>{l.map((x, j) => <li key={j}>{inline(x.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul> : <p key={i}>{l.map((x, j) => <Fragment key={j}>{j > 0 && <br />}{inline(x.replace(/^#+ /, ''))}</Fragment>)}</p>; })}</>;
 }
 function Composer() {
-  const e = useEd(), [v, set] = useState(''), p = agent.providers, both = p?.claude.installed && p?.codex.installed, ready = agent.state === 'on' && p?.[agent.provider].installed, ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = `${Math.min(140, t.scrollHeight)}px`; }, [v]);
+  const e = useEd(), [v, set] = useState(''), p = agent.providers, both = p?.claude.installed && p?.codex.installed, ready = agent.state === 'on' && p?.[agent.provider].installed;
   const send = () => { if (!v.trim() || agent.run) return; ed.set({ side: 'agent' }); agent.ask(v.trim()); set(''); }, n = e.selection.length;
   return (
     <form className={`composer ${agent.run ? 'running' : ''}`} onSubmit={ev => { ev.preventDefault(); send(); }}>
-      <textarea id="prompt" ref={ref} rows={1} value={v} disabled={!ready} aria-label="Message to your agent" placeholder={ready ? (n ? 'Ask for any change, or say "this clip"' : 'Ask for any change') : 'Connect an agent to edit by asking'} onChange={ev => set(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); send(); } if (ev.key === 'Escape') ev.currentTarget.blur(); }} />
-      <div>{ready ? both ? <span className="select"><select aria-label="Agent" value={agent.provider} disabled={!!agent.run} onChange={ev => agent.pick(ev.target.value as 'claude' | 'codex')}><option value="claude">Claude Code</option><option value="codex">Codex</option></select><Icon name="down" size={11} /></span> : <span className="which">{NAMES[agent.provider]}</span> : <button type="button" className="link" onClick={() => ed.set({ dialog: 'connect' })}>Connect</button>}<span className="grow" />{agent.run ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={() => agent.stop()}><Icon name="stop" /></button> : <button type="submit" className="send" aria-label="Send" title="Send  (Enter)" disabled={!ready || !v.trim()}><Icon name="send" /></button>}</div>
+      <textarea id="prompt" rows={1} value={v} disabled={!ready} aria-label="Message to your agent" placeholder={ready ? (n ? 'Ask for any change, or say "this clip"' : 'Ask for any change') : 'Connect an agent to edit by asking'} onChange={ev => set(ev.target.value)} onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); send(); } if (ev.key === 'Escape') ev.currentTarget.blur(); }} />
+      <div>{ready ? both ? <Picker label="Agent" value={agent.provider} disabled={!!agent.run} options={(['claude', 'codex'] as const).map(id => ({ id, name: NAMES[id] }))} onChange={v => agent.pick(v)} /> : <span className="which">{NAMES[agent.provider]}</span> : <button type="button" className="link" onClick={() => ed.set({ dialog: 'connect' })}>Connect</button>}<span className="grow" />{agent.run ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={() => agent.stop()}><Icon name="stop" /></button> : <button type="submit" className="send" aria-label="Send" title="Send  (Enter)" disabled={!ready || !v.trim()}><Icon name="send" /></button>}</div>
     </form>
   );
 }
@@ -188,6 +160,6 @@ function Composer() {
 // --- history ---------------------------------------------------------------------------------------------------------
 function Past() {
   const e = useEd(), h = e.history, ago = (t: number) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`; };
-  if (!h.past.length && !h.future.length) return <p className="note">Every change shows up here, yours and your agent's. Click one to go back to it.</p>;
+  if (!h.past.length && !h.future.length) return <p className="note">Every change shows up here, yours and your agent's. Pick one to go back to it.</p>;
   return <ol className="past">{h.future.map(x => <li key={x.id} className="undone"><button type="button" onClick={() => { while (ed.history.future.includes(x)) if (!ed.redo()) break; }}><i className={x.by === 'you' ? 'you' : 'them'} /><span>{x.label}</span><em>undone</em></button></li>)}{[...h.past].reverse().map((x, i) => <li key={x.id} className={i === 0 ? 'now' : ''}><button type="button" title={i ? 'Go back to just after this change' : 'You are here'} onClick={() => { while (ed.history.past.at(-1) !== x) if (!ed.undo()) break; }}><i className={x.by === 'you' ? 'you' : 'them'} /><span>{x.label}</span><em>{x.by === 'you' ? ago(x.at) : x.by}</em></button></li>)}{h.past.length < 300 && <li className="base"><button type="button" onClick={() => { while (ed.undo()) { /* to the start */ } }}><i /><span>Start</span></button></li>}</ol>;
 }

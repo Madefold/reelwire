@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { start } from './lib.mjs';
+import { choose, start } from './lib.mjs';
 
 const which = process.argv[2] ? [process.argv[2]] : ['claude', 'codex'];
-const x = await start({ port: 4795 });
+const x = await start({ port: 4774 });
 try {
   const { p } = x;
   await p.getByRole('button', { name: 'Open the sample' }).click();
@@ -12,16 +12,9 @@ try {
   for (const provider of which) {
     console.log(`Testing live ${provider} via Reelwire Agent side panel...`);
     const beforePast = await p.evaluate(() => window.ed.history.past.length);
-    await p.evaluate(prov => {
-      const a = document.querySelector('.status');
-      a?.dispatchEvent(new Event('noop'));
-      window.ed.set({ side: 'agent' });
-      const sel = document.querySelector('.composer select');
-      if (sel) {
-        sel.value = prov;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    }, provider);
+    await p.evaluate(() => window.ed.set({ side: 'agent' }));
+    // The choice is there when both are installed.
+    if (await p.getByRole('combobox', { name: 'Agent' }).count()) await choose(p, 'Agent', provider);
 
     const prompt = 'Call get_project and add one text clip at 12s lasting 2s with text "DONE BY AGENT" (label: "Add end card"). Reply in one short sentence with the new total length.';
     await p.locator('#prompt').fill(prompt);

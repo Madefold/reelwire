@@ -1,18 +1,13 @@
+import { cannotPlay } from '../src/engine/codecs.ts';
 import { dither } from '../src/engine/dither.ts';
 import { describe, expect, it } from 'vitest';
-import { retime, cuesFromWords, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
+import { retime, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
 import { describeProject } from '../src/core/describe.ts';
 import { evaluate, gainAt, sample, transitionWindow } from '../src/core/evaluate.ts';
 import { History } from '../src/core/history.ts';
-import { applyOps, type Op } from '../src/core/ops.ts';
-import { clipEnd, emptyProject, findClip, projectFrames, type Project } from '../src/core/types.ts';
-
-const base = (): Project => ({ ...emptyProject(), media: [
-  { id: 'v', name: 'v.mp4', kind: 'video', duration: 20, width: 1920, height: 1080, fps: 30, hasAudio: true, stored: null },
-  { id: 'a', name: 'a.mp3', kind: 'audio', duration: 60, stored: null }, { id: 'i', name: 'i.png', kind: 'image', duration: 0, width: 10, height: 10, stored: null }] });
-const run = (p: Project, ...ops: Op[]) => applyOps(p, ops).project;
-const main = (p: Project) => p.tracks[0].clips.map(c => [c.id, c.start / p.fps, clipEnd(c) / p.fps, +c.in.toFixed(3)]);
-const sane = (p: Project) => { for (const t of p.tracks) t.clips.forEach((c, i) => { expect(c.duration).toBeGreaterThan(0); expect(Number.isInteger(c.start) && Number.isInteger(c.duration)).toBe(true); if (i) expect(c.start).toBeGreaterThanOrEqual(clipEnd(t.clips[i - 1])); const m = p.media.find(x => x.id === c.mediaId); if (m && m.kind !== 'image') expect(c.in + (c.duration / p.fps) * c.speed).toBeLessThanOrEqual(m.duration + 1 / p.fps); }); };
+import type { Op } from '../src/core/ops.ts';
+import { clipEnd, copyOf, findClip, projectFrames } from '../src/core/types.ts';
+import { base, main, run, sane } from './helpers.ts';
 
 describe('placing clips', () => {
   it('appends to the main track and never overlaps', () => {
@@ -79,7 +74,6 @@ describe('what is on screen', () => {
 
 describe('captions', () => {
   it('reads SRT and WebVTT without the tags', () => { const c = parseSrt('﻿1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n00:04.0 --> 00:05.250\r\nBye\r\n'); expect(c).toEqual([{ start: 1.5, end: 3, text: 'Hello\nthere' }, { start: 4, end: 5.25, text: 'Bye' }]); expect(parseSrt(formatSrt(c))).toEqual(c); });
-  it('groups words at pauses and sentence ends, including languages without spaces', () => { const w = (text: string, start: number) => ({ text, start, end: start + 0.3 }); expect(cuesFromWords([w('One', 0), w('two.', 0.3), w('Three', 0.6), w('four', 2)]).map(c => c.text)).toEqual(['One two.', 'Three', 'four']); expect(cuesFromWords(['At', 'mine', 'No.', '3', 'near', 'the', 'old', 'town'].map((t, i) => w(t, i * 0.3))).map(c => c.text)).toEqual(['At mine No. 3 near', 'the old town']); expect(cuesFromWords(['went', 'in', 'just', 'behind', 'heavy', 'masks.'].map((t, i) => w(t, i * 0.3))).map(c => c.text)).toEqual(['went in just behind heavy masks.']); expect(cuesFromWords([w('你', 0), w('好', 0.3)])[0].text).toBe('你好'); });
   it('fit words timed after the end of the sound into the time that is left', () => {
     const w = (text: string, start: number, end: number) => ({ text, start, end }), r = fitWords([w('with', 18, 18.3), w('the', 18.3, 18.5), w('help', 18.6, 19), w('of', 22, 22.4), w('the', 22.4, 23), w('government.', 23, 24.9)], 20);
     expect(r.map(x => x.text).join(' ')).toBe('with the help of the government.'); expect(r[2]).toEqual(w('help', 18.6, 19)); expect(r[3].start).toBe(19); expect(r.at(-1)!.end).toBeCloseTo(20); r.forEach((x, i) => { expect(x.end).toBeGreaterThan(x.start); if (i) expect(x.start).toBeGreaterThanOrEqual(r[i - 1].end - 1e-9); });
@@ -95,6 +89,11 @@ describe('captions', () => {
   it('go on their own track and replace the old ones', () => { let p = run(base(), { op: 'addCaptions', cues: [{ start: 0, end: 1, text: 'a' }, { start: 0.5, end: 2, text: 'b' }] }); p = run(p, { op: 'addCaptions', cues: [{ start: 0, end: 1, text: 'c' }] }); expect(p.tracks.find(t => t.id === 'captions')!.clips.map(c => c.text!.content)).toEqual(['c']); sane(p); });
 });
 
+it('copies a project under an id of its own, and a copied short leaves the place of the first one alone', () => {
+  const p = { ...run(base(), { op: 'addClip', id: 'A', media: 'v', duration: 4 }), short: { of: 'long', key: 'v:1-v:9' } }, q = copyOf(p), named = copyOf(p, 'Second try'); expect(new Set([p.id, q.id, named.id]).size).toBe(3); expect([q.name, named.name]).toEqual([`${p.name} copy`, 'Second try']);
+  expect(q.tracks).toEqual(p.tracks); expect(q.tracks[0]).not.toBe(p.tracks[0]); expect(q.media).toEqual(p.media); expect(q.short).toEqual({ of: 'long', key: '' }); expect(copyOf(base())).not.toHaveProperty('short');
+});
+it('tells an agent which project it reads, and what a short was made from', () => { const p = base(); expect(describeProject(p)).toContain(`Project [${p.id}] "${p.name}"`); expect(describeProject(p)).not.toContain('a short of'); expect(describeProject({ ...p, short: { of: 'long', key: '' } })).toContain('a short of project [long]'); });
 it('describes the project compactly', () => expect(describeProject(run(base(), { op: 'addClip', id: 'A', media: 'v', in: 1, duration: 4 }))).toContain('[A] 0-4s video media=v source=1-5s'));
 
 it('inserts at an exact frame, preserving source speed, gaps and other tracks', () => {
@@ -112,4 +111,9 @@ it('inserts at an exact frame, preserving source speed, gaps and other tracks', 
 it('dither is too quiet to hear, repeatable, and leaves silence alone', () => {
   const make = () => Float32Array.from({ length: 4000 }, (_, i) => (i < 1000 ? 0 : Math.sin(i / 9) * 0.5)), a = make(), b = make(), c = make(), plain = make();
   dither(a, 7); dither(b, 7); dither(c, 8); expect(a).toEqual(b); expect(a).not.toEqual(c); expect(a.slice(0, 1000).every(v => v === 0)).toBe(true); expect(a.every((v, i) => Math.abs(v - plain[i]) <= 1.01 / 32768)).toBe(true);
+});
+
+it('a file the browser cannot play comes with a way out', () => {
+  expect(cannotPlay('a.mov', 'hevc', 'H.264 MP4')).toBe('"a.mov" uses HEVC, which this browser cannot play. Convert it to H.264 MP4 first.');
+  expect(cannotPlay('a.mp4', 'avc', 'H.264 MP4')).toBe('"a.mp4" uses H.264, which this browser cannot play. Open Reelwire in Chrome or Edge instead.');
 });

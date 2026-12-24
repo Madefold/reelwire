@@ -1,4 +1,5 @@
 import { ANIMATIONS, findShader } from './registry.ts';
+import { room, talk } from './sound.ts';
 import { clipEnd, type Clip, type Ease, type Keyframe, type ParamValue, type Project, type ShaderDef } from './types.ts';
 
 /** Works out what is on screen at a moment. Pure, so preview, export and tests cannot disagree. */
@@ -108,6 +109,7 @@ export function gainAt(p: Project, c: Clip, frame: number, windowIn: [number, nu
   let g = sample(c.keyframes.volume, t, c.volume);
   if (c.fadeIn > 0) g *= Math.min(1, Math.max(0, t / c.fadeIn));
   if (c.fadeOut > 0) g *= Math.min(1, Math.max(0, (len - t) / c.fadeOut));
+  if (c.duck) g *= room(talk(p), frame / p.fps, c.duck);
   if (windowIn) g *= Math.sin(Math.min(1, Math.max(0, (frame - windowIn[0]) / (windowIn[1] - windowIn[0]))) * Math.PI / 2);
   if (windowOut) g *= Math.cos(Math.min(1, Math.max(0, (frame - windowOut[0]) / (windowOut[1] - windowOut[0]))) * Math.PI / 2);
   return g;

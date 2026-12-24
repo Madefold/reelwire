@@ -4,3 +4,5 @@ dist
 .DS_Store
 .wrangler
 e2e/media
+e2e/models/
+e2e/out/

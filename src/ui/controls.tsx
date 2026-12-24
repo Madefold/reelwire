@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Swatch } from './color.tsx';
+import type { Job, Question } from './editor.ts';
 import { Icon } from './icons.tsx';
+import { nice } from './keys.ts';
+import { Picker, type Option } from './pop.tsx';
 
 export function IconButton({ icon, label, onClick, on, disabled, keys, className = '' }: { icon: string; label: string; onClick: () => void; on?: boolean; disabled?: boolean; keys?: string; className?: string }) {
-  return <button type="button" className={`ib ${on ? 'on' : ''} ${className}`} aria-label={label} aria-pressed={on} title={keys ? `${label}  (${keys})` : label} disabled={disabled} onClick={onClick}><Icon name={icon} /></button>;
+  return <button type="button" className={`ib ${on ? 'on' : ''} ${className}`} aria-label={label} aria-pressed={on} title={keys ? `${label}  (${nice(keys)})` : label} disabled={disabled} onClick={onClick}><Icon name={icon} /></button>;
 }
 
 interface NumProps { label: string; value: number; min: number; max: number; step?: number; unit?: string; scale?: number; digits?: number; onDraft: (v: number) => void; onCommit: () => void; extra?: ReactNode; reset?: number }
@@ -22,15 +26,12 @@ export function Slider({ label, value, min, max, step = 0.01, unit = '', scale =
   );
 }
 
-export function Select<T extends string>({ label, value, options, onChange, extra }: { label: string; value: T; options: { id: T; name: string }[]; onChange: (v: T) => void; extra?: ReactNode }) {
-  return <div className="field"><label>{label}</label><span className="select"><select aria-label={label} value={value} onChange={e => onChange(e.target.value as T)}>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select><Icon name="down" size={12} /></span>{extra}</div>;
+export function Select<T extends string>({ label, extra, ...o }: { label: string; value: T; options: Option<T>[]; onChange: (v: T) => void; extra?: ReactNode; placeholder?: string }) {
+  return <div className="field"><label>{label}</label><Picker label={label} {...o} />{extra}</div>;
 }
 
-export function Color({ label, value, onDraft, onCommit, off }: { label: string; value: string | null; onDraft: (v: string) => void; onCommit: () => void; off?: { set: (on: boolean) => void } }) {
-  const ref = useRef<HTMLInputElement>(null), done = useRef(onCommit); done.current = onCommit;
-  useEffect(() => { const el = ref.current; if (!el) return; const f = () => done.current(); el.addEventListener('change', f); return () => el.removeEventListener('change', f); }, [value === null]);
-  const alpha = value?.slice(7) ?? '';
-  return <div className="field"><label>{label}</label>{off && <Toggle label={`${label} on`} on={value !== null} onChange={off.set} />}{value !== null && <><input ref={ref} type="color" aria-label={label} value={value.slice(0, 7)} onChange={e => onDraft(e.target.value + alpha)} /><code>{value.slice(0, 7)}</code></>}</div>;
+export function Color({ label, value, onDraft, onCommit, off, clear }: { label: string; value: string | null; onDraft: (v: string) => void; onCommit: () => void; off?: { set: (on: boolean) => void }; clear?: boolean }) {
+  return <div className="field"><label>{label}</label>{off && <Toggle label={`${label} on`} on={value !== null} onChange={off.set} />}{value !== null && <Swatch label={label} value={value} onDraft={onDraft} onCommit={onCommit} clear={clear} />}</div>;
 }
 
 export function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) { return <button type="button" role="switch" aria-checked={on} aria-label={label} className="toggle" onClick={() => onChange(!on)}><i /></button>; }
@@ -38,16 +39,22 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
   return <div className="segments" role="radiogroup" aria-label={label}>{options.map(o => <button type="button" key={o.id} role="radio" aria-checked={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.name}</button>)}</div>;
 }
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current!.showModal(); }, []);
-  return <dialog ref={ref} className={wide ? 'modal wide' : 'modal'} aria-label={title} onClose={onClose} onPointerDown={e => { if (e.target === ref.current) ref.current!.close(); }}><header><h2>{title}</h2><IconButton icon="close" label="Close" onClick={() => ref.current!.close()} /></header><div className="modal-body">{children}</div></dialog>;
+/** How far a job is, and a way to stop it. */
+export function Progress({ job, doing }: { job: Job; doing: string }) {
+  return <div className="progress" role="status"><i style={{ width: `${Math.max(3, job.done * 100)}%` }} /><span>{job.note ?? (job.done >= 1 ? 'Almost done' : `${job.doing ?? doing}, ${Math.round(job.done * 100)}%`)}</span><button type="button" onClick={() => job.cancel?.()}>Cancel</button></div>;
 }
 
-export function Menu({ label, children, className }: { label: ReactNode; children: (close: () => void) => ReactNode; className?: string }) {
-  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!open) return; const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false); }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, [open]);
-  return <div className={`menu ${className ?? ''}`} ref={ref}><button type="button" className="menu-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{label}<Icon name="down" size={12} /></button>{open && <div className="menu-list">{children(() => setOpen(false))}</div>}</div>;
+/** While it is locked, only what is in it can close it, and `locked` hears about the Escape key. */
+export function Modal({ title, onClose, children, wide, small, locked, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; small?: boolean; locked?: false | (() => void); className?: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current!; d.showModal(); d.querySelector<HTMLElement>('[data-first]')?.focus({ focusVisible: false } as FocusOptions); }, []);
+  return <dialog ref={ref} className={`modal ${wide ? 'wide' : small ? 'small' : ''} ${className}`} aria-label={title} onCancel={e => { if (locked) { e.preventDefault(); locked(); } }} onClose={() => { if (locked) { ref.current!.showModal(); locked(); } else onClose(); }} onPointerDown={e => { if (e.target === ref.current && !locked) ref.current!.close(); }}><header><h2>{title}</h2>{!locked && <IconButton icon="close" label="Close" onClick={() => ref.current!.close()} />}</header><div className="modal-body">{children}</div></dialog>;
+}
+
+/** Asks before something that cannot be undone. See Editor.ask. */
+export function Ask({ q }: { q: Question }) {
+  const said = useRef(false), end = (yes: boolean) => { if (!said.current) { said.current = true; q.answer(yes); } };
+  return <Modal title={q.title} onClose={() => end(false)} small>{q.text && <p>{q.text}</p>}<div className="answers"><button type="button" className="btn" onClick={() => end(false)}>{q.no ?? 'Cancel'}</button><button type="button" className={`btn ${q.bad ? 'danger' : 'primary'}`} data-first onClick={() => end(true)}>{q.action}</button></div></Modal>;
 }
 
 export function Copy({ text }: { text: string }) {

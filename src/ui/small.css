@@ -1,0 +1,49 @@
+/* Small screens and fingers. Everything else is in style.css. */
+.if-wide { display: contents; } .if-phone, .dock { display: none; }
+
+@media (max-width: 1080px) { .app { --lib: 262px; --side: 264px; } .library { grid-template-columns: 62px minmax(0, 1fr); } .library nav button { font-size: 10.5px; } .brand { font-size: 0; gap: 0; margin-right: 2px; } .bring { flex-wrap: wrap; } .side .tabs { padding: 0 2px; } .side .tabs button { padding-inline: 4px; } }
+
+/* The picture on top, below it the timeline or one panel, and a bar to choose which. */
+@media (max-width: 900px), (max-height: 500px) and (max-width: 1080px) {
+  .app { --low: min(var(--drag, 292px), 46dvh); --dock: 58px; grid-template: 48px minmax(0, 1fr) 5px var(--low) auto / minmax(0, 1fr); grid-template-areas: 'top' 'stage' 'div' 'tl' 'dock'; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .dock { grid-area: dock; display: flex; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--line); background: var(--panel); }
+  .dock button { position: relative; flex: 1 0 62px; height: 50px; display: grid; place-content: center; justify-items: center; gap: 3px; border-radius: 8px; color: var(--dim); font-size: 11px; line-height: 14px; } .dock [aria-selected=true] { background: var(--raise); color: var(--ink); } .dock .busy { position: absolute; top: 7px; right: 16px; }
+  .library, .side { grid-area: tl; z-index: 9; display: none; border: 0; } .app[data-panel=lib] .library, .app[data-panel=side] .side { display: grid; } .app:not([data-panel='']) .timeline { visibility: hidden; }
+  .library { grid-template-columns: minmax(0, 1fr); } .library > nav, .side > .tabs { display: none; } .side { grid-template-rows: minmax(0, 1fr) auto; } .side:not([data-side=agent]) .composer { display: none; }
+  .lib-body, .side-body, .script-start { padding: 12px 14px; } .script-note, .script-scroll { padding-inline: 14px; } .script-head, .script-foot { padding-left: 14px; } .side-body > * { max-width: 560px; margin-inline: auto; } .side-body > .sec { padding: 0; } .field > label { width: 92px; }
+  .media-grid, .tiles { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .styles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } .styles.caps { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .canvas-wrap { margin: 10px 10px 4px; } .transport { padding: 0 8px; } .drop { padding: 24px 28px; }
+  .dropping { inset: 48px 0 calc(var(--low) + var(--dock) + 5px); }
+}
+
+@media (max-width: 600px) {
+  .if-wide { display: none; } .if-phone { display: contents; }
+  .top { gap: 2px; padding: 0 8px 0 4px; } .brand, .path > i, .path button > span, .top > .grow { display: none; } .path { flex: 1; } .path button { width: 40px; height: 40px; flex: none; justify-content: center; } .path > input { flex: 1; max-width: none; } .top .primary { margin-left: 4px; }
+  .transport .keys > .ib { display: none; } .play { width: 52px; } .clock { display: grid; font-size: 12px; line-height: 16px; } .right { gap: 0; } .right .field { min-width: 0; } .right .picker { gap: 3px; padding: 0 2px 0 6px; }
+  .tl-bar { padding: 0 6px; gap: 0; } .tl-bar .sep, .tl-bar .zoom, .tl-bar [aria-label^=Zoom], .tl-bar [aria-label=Snap], .tl-bar [aria-label='Close gaps'] span { display: none; } .tool { padding: 0 9px; }
+  .head.one { padding: 0; } .head.one button { width: 100%; height: 100%; display: grid; place-items: center; } .head.one .on { color: var(--you); }
+  .shortcuts.all { grid-template-columns: 1fr; } .providers { grid-template-columns: 1fr; } .modal-body { padding: 8px 16px 16px; } .modal header { padding-left: 16px; } .welcome .btn:last-child { display: none; }
+}
+
+/* A phone on its side: the picture left, the rest right of it. */
+@media (min-width: 561px) and (max-height: 500px) and (max-width: 1080px) {
+  .app { grid-template: 44px minmax(0, 1fr) / auto minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'top top top' 'dock stage tl'; } .divider { display: none; }
+  .dock { flex-direction: column; overflow: hidden auto; padding: 4px; border-top: 0; border-right: 1px solid var(--line); } .dock button { flex: none; width: 62px; } .timeline, .library, .side { border-left: 1px solid var(--line); }
+  .clock { display: grid; font-size: 12px; line-height: 16px; } .tl-bar .sep, .tl-bar .zoom, .tl-bar [aria-label^=Zoom], .tl-bar [aria-label=Snap], .tl-bar [aria-label='Close gaps'] span { display: none; } .tool { padding: 0 9px; white-space: nowrap; }
+  .drop { padding: 14px 20px; } .drop .icon { display: none; } .welcome { gap: 8px; }
+  .modal.rec:not(.beside) { margin-block: auto; } .modal.rec:has(.rec-kinds) { width: min(680px, calc(100vw - 32px)); } .rec .modal-body:has(.rec-kinds) { display: grid; grid-template-columns: minmax(0, 1fr) 272px; column-gap: 18px; align-content: start; } .rec-kinds ~ :not(.rec-look), .rec-kinds { grid-column: 2; } .rec-kinds + .rec-look { grid-area: 1 / 1 / span 9; align-self: start; margin: 0; }
+  .rec-look:first-child:not(.voice) { height: calc(100dvh - 200px); margin-inline: auto; }
+}
+/* The keyboard is open on a phone: only the picture and what is being typed stay. */
+@media (max-width: 560px) and (max-height: 500px) { .app { grid-template: minmax(0, 1fr) minmax(150px, 58dvh) / minmax(0, 1fr); grid-template-areas: 'stage' 'tl'; } .top, .dock, .divider, .transport { display: none; } .stage { grid-template-rows: minmax(0, 1fr); } }
+
+@media (pointer: coarse) {
+  :root { font-size: 14px; } .if-keys, kbd { display: none; }
+  .ib { width: 40px; height: 40px; } .over { gap: 6px; } .over .ib { position: relative; width: 30px; height: 30px; background: #0009; } .over .ib::after { content: ''; position: absolute; inset: -5px -3px; } .send { width: 36px; height: 36px; } .btn, .picker { height: 40px; } .btn.small { height: 36px; padding: 0 12px; font-size: 13px; } .field { min-height: 44px; } .field > label { font-size: 13.5px; } .num { font-size: 13px; } .num input { height: 36px; } .segments button { min-height: 34px; } .link { min-height: 32px; font-size: 13px; } .foot a { padding: 12px 8px; margin: -12px -8px; }
+  .pop-menu button, .pop-list [role=option] { min-height: 44px; } .modal .field { min-height: 46px; } .toasts button { padding: 6px; }
+  .toggle { width: 42px; height: 24px; border-radius: 12px; } .toggle i { width: 20px; height: 20px; } .toggle[aria-checked=true] i { transform: translateX(18px); }
+  input[type=range] { height: 40px; } input[type=range]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8.5px; } .kf { width: 32px; height: 40px; margin: 0 -6px 0 -4px; } .swatch { width: 44px; height: 32px; }
+  .timeline { grid-template-rows: 44px minmax(0, 1fr); } .tool { height: 36px; } .grip { display: none; } .clip.selected .grip { display: block; width: min(20px, 34%); } .clip.selected .clip-name { margin-left: 20px; } .divider { position: relative; } .divider::after { content: ''; position: absolute; z-index: 10; inset: -9px 0; touch-action: none; }
+  .places button { min-width: 48px; height: 36px; font-size: 13px; } .pauses li { min-height: 44px; } .pauses label { width: 40px; height: 44px; margin-left: -10px; } .pauses .when { min-width: 48px; line-height: 44px; font-size: 13px; } .pauses summary { min-height: 40px; font-size: 13px; }
+  .box b::after, .box em::after { content: ''; position: absolute; inset: -16px; } .cues button { min-height: 36px; } .cues .ib, .media .over { opacity: 1; } .when { min-width: 40px; }
+}

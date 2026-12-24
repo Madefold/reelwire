@@ -6,7 +6,7 @@ const MEDIA = process.env.REELWIRE_TEST_MEDIA ?? 'e2e/media';
 const OUT = process.env.OUT ?? '/tmp/reelwire-audit';
 mkdirSync(OUT, { recursive: true });
 
-const x = await start({ port: 4796, viewport: { width: 1280, height: 720 } });
+const x = await start({ port: 4773, viewport: { width: 1280, height: 720 } });
 try {
   const { p } = x;
   const shot = async name => { await p.waitForTimeout(300); await p.screenshot({ path: join(OUT, `${name}.png`) }); };
@@ -14,7 +14,7 @@ try {
   // 1. Laptop 1280x720 empty screen
   await shot('01-laptop-empty');
 
-  // 2. Load sample + open Adjust on video/generator clip, Captions with SRT, Media, Effects, Cuts, Keys modal, Project menu
+  // 2. Load sample + open Adjust on video/generator clip, Captions with SRT, Media, Effects, Cuts, Keys modal, Projects
   await p.getByRole('button', { name: 'Open the sample' }).click();
   await p.waitForFunction(() => window.ed.length > 0);
   await p.waitForTimeout(800);
@@ -54,9 +54,9 @@ try {
   await shot('07-keys-modal');
   await p.keyboard.press('Escape');
 
-  // Project menu dropdown
-  await p.locator('.project .menu-btn').click();
-  await shot('08-project-menu');
+  // All projects
+  await p.locator('.path button').first().click();
+  await shot('08-projects');
   await p.keyboard.press('Escape');
 
   // Connect modal

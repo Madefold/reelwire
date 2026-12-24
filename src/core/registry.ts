@@ -1,6 +1,6 @@
-import { FONTS, type Param, type Project, type ShaderDef, type ShaderKind } from './types.ts';
+import type { Op } from './ops.ts';
+import { type Param, type Project, type ShaderDef, type ShaderKind } from './types.ts';
 
-export const FONTS_LIST: readonly string[] = FONTS;
 
 /**
  * Shader conventions, the same for every kind:
@@ -142,6 +142,16 @@ export function findShader(p: Pick<Project, 'extensions'> | null, kind: ShaderKi
 export function listShaders(p: Pick<Project, 'extensions'> | null, kind: ShaderKind): ShaderDef[] {
   return [...BUILTINS.filter(d => d.kind === kind && !p?.extensions.some(e => e.kind === kind && e.id === d.id)), ...(p?.extensions.filter(d => d.kind === kind) ?? [])];
 }
+/** Takes the shaders a project brought itself out of the picture, for when one of them may have stopped the graphics card. */
+export function withoutOwn(p: Project): Op[] {
+  const own = (kind: ShaderKind, id?: string) => p.extensions.some(x => x.kind === kind && x.id === id), out: Op[] = [];
+  for (const c of p.tracks.flatMap(t => t.clips)) {
+    for (const f of c.effects) if (f.enabled && own('effect', f.type)) out.push({ op: 'updateEffect', clip: c.id, effect: f.id, enabled: false });
+    if (own('transition', c.transition?.type)) out.push({ op: 'setTransition', clip: c.id, type: own('transition', 'dissolve') ? null : 'dissolve', duration: c.transition!.duration });
+    if (own('generator', c.generator?.type)) out.push({ op: 'updateClips', clips: [c.id], set: { generator: { type: 'solid', params: {} } } });
+  }
+  return out;
+}
 
 export interface AnimDef { id: string; name: string; textOnly?: boolean }
 export const ANIMATIONS: AnimDef[] = [
@@ -149,13 +159,21 @@ export const ANIMATIONS: AnimDef[] = [
   { id: 'zoom', name: 'Zoom' }, { id: 'pop', name: 'Pop' }, { id: 'spin', name: 'Spin' }, { id: 'type', name: 'Typewriter', textOnly: true },
 ];
 
-export const TEXT_STYLES: { id: string; name: string; text: Partial<import('./types.ts').TextProps>; y?: number }[] = [
+export interface TextStyle { id: string; name: string; text: Partial<import('./types.ts').TextProps>; y?: number; /** Made for captions, with this many words at a time. */ words?: number }
+export const TEXT_STYLES: TextStyle[] = [
   { id: 'title', name: 'Title', text: { font: 'Anton', size: 16, weight: 400, letterSpacing: 0.01, lineHeight: 1.05 } },
   { id: 'headline', name: 'Headline', text: { font: 'Inter', size: 10, weight: 800, letterSpacing: -0.02 } },
   { id: 'editorial', name: 'Editorial', text: { font: 'Playfair Display', size: 11, weight: 700, italic: true } },
   { id: 'lower-third', name: 'Lower third', text: { font: 'Instrument Sans', size: 5, weight: 600, background: '#14171ce0', align: 'left' }, y: 0.36 },
   { id: 'handwritten', name: 'Handwritten', text: { font: 'Caveat', size: 13, weight: 700 } },
-  { id: 'caption', name: 'Caption', text: { font: 'Inter', size: 6, weight: 800, strokeWidth: 16, highlight: '#ffd84a', maxWidth: 0.8 }, y: 0.34 },
-  { id: 'caption-box', name: 'Boxed caption', text: { font: 'Inter', size: 5, weight: 600, background: '#000000b8', maxWidth: 0.8 }, y: 0.36 },
   { id: 'terminal', name: 'Terminal', text: { font: 'Space Mono', size: 5, weight: 700, color: '#b9f6ca', background: '#0b0f0ce6', align: 'left' } },
+  { id: 'caption', name: 'Caption', words: 5, text: { font: 'Poppins', size: 6, weight: 800, strokeWidth: 14, highlight: '#ffd84a', maxWidth: 0.8 }, y: 0.34 },
+  { id: 'caption-marker', name: 'Marker', words: 4, text: { font: 'Poppins', size: 6, weight: 800, strokeWidth: 10, highlight: '#2f6bff', spoken: 'box', maxWidth: 0.8 }, y: 0.34 },
+  { id: 'caption-pop', name: 'Pop', words: 3, text: { font: 'Montserrat', size: 7.6, weight: 900, uppercase: true, strokeWidth: 16, highlight: '#4be37a', spoken: 'grow', maxWidth: 0.84 }, y: 0.32 },
+  { id: 'caption-lyrics', name: 'Lyrics', words: 6, text: { font: 'Montserrat', size: 6.6, weight: 800, color: '#ffffff80', highlight: '#ffffff', spoken: 'fill', shadow: true, maxWidth: 0.8 }, y: 0.32 },
+  { id: 'caption-build', name: 'Build up', words: 5, text: { font: 'Poppins', size: 6.4, weight: 800, strokeWidth: 12, highlight: '#ffffff', spoken: 'appear', maxWidth: 0.8 }, y: 0.34 },
+  { id: 'caption-one', name: 'One word', words: 1, text: { font: 'Anton', size: 15, weight: 400, uppercase: true, strokeWidth: 8, letterSpacing: 0.01 }, y: 0 },
+  { id: 'caption-box', name: 'Boxed', words: 7, text: { font: 'Poppins', size: 4.8, weight: 500, background: '#000000b8', maxWidth: 0.8 }, y: 0.36 },
+  { id: 'caption-film', name: 'Film', words: 9, text: { font: 'Instrument Sans', size: 4.8, weight: 600, shadow: true, maxWidth: 0.74 }, y: 0.39 },
 ];
+export const CAPTION_STYLES = TEXT_STYLES.filter(s => s.words);
