@@ -82,6 +82,19 @@ await test('exports GIF, MP3, WAV, WebM and a still picture', async () => {
   await form('webm'); d = await save(go, 'a.webm'); r.webm = d.bytes; assert.match(probe(d.out, '-show_entries', 'stream=codec_name').replace(/\s+/g, ' '), /vp9 opus|vp8 opus|av1 opus/);
   await form('png'); d = await save(go, 'a.png'); r.png = d.bytes; assert.equal(probe(d.out, '-show_entries', 'stream=width,height'), '1280,720'); for (const n of ['gif', 'mp3', 'wav', 'webm']) assert.equal(execFileSync('ffmpeg', ['-v', 'error', '-i', join(x.dir, `a.${n}`), '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString(), ''); return r;
 });
+await test('no panel has to be scrolled sideways', async () => {
+  const wrong = new Set(), look = async what => { await wait(120); for (const w of await p.evaluate(() => [...document.querySelectorAll('.lib-body, .side-body, .script-scroll, .transport, .top, .tl-bar')].filter(e => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1).map(e => `.${e.className} is ${e.scrollWidth} px wide and has ${e.clientWidth}`))) wrong.add(`${what}: ${w}`); };
+  await fresh(); await run(['effect', 'transition', 'generator'].map(kind => ({ op: 'defineShader', def: { id: 'own', kind, name: 'Somebody made this with a long name', description: '', params: [], glsl: `vec4 ${kind === 'generator' ? 'generate(vec2 uv){return vec4(uv,0.,1.);}' : kind === 'effect' ? 'effect(vec2 uv){return src(uv);}' : 'transition(vec2 uv){return from(uv);}'}` } })));
+  try {
+    for (const width of [1440, 1280, 1024]) {
+      await p.setViewportSize({ width, height: 700 });
+      for (const lib of ['media', 'script', 'captions', 'shorts', 'text', 'transitions', 'effects']) { await p.evaluate(lib => ed.set({ lib }), lib); await look(`${lib} at ${width}`); }
+      for (const side of ['review', 'agent', 'history', 'adjust']) { await p.evaluate(side => ed.set({ side }), side); await look(`${side} at ${width}`); }
+      for (const id of ['a', 't', 'm']) { await p.evaluate(id => ed.select([id]), id); await look(`adjust ${id} at ${width}`); }
+    }
+  } finally { await p.evaluate(() => { ed.select([]); ed.set({ lib: 'media' }); }); await p.setViewportSize({ width: 1440, height: 900 }); }
+  assert.equal([...wrong].join('; '), '');
+});
 await test('a window that is higher than the screen can be scrolled by its bar, and closed from anywhere', async () => {
   try {
     await p.setViewportSize({ width: 1000, height: 480 }); await p.evaluate(() => ed.set({ dialog: 'help' })); const d = p.locator('dialog[open]'), close = d.getByRole('button', { name: 'Close', exact: true });
