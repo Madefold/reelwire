@@ -306,4 +306,6 @@ let version = 0; ed.subscribe(() => { version++; });
 export function useEd(): Editor { useSyncExternalStore(ed.subscribe, () => version); return ed; }
 export const clipOf = (id: string | undefined): Clip | null => (id ? findClip(ed.project, id)?.clip ?? null : null);
 export const timecode = (f: number, fps: number) => { const s = f / fps, p = (n: number) => String(Math.floor(n)).padStart(2, '0'); return `${p(s / 60)}:${p(s % 60)}.${p((s % 1) * 100 + 1e-6)}`; };
+/** Seconds the way people read them, such as 1:05. */
+export const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 export function saveAs(f: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }

@@ -3,14 +3,14 @@ import { SUFFIX } from '../../core/backup.ts';
 import { projectFrames } from '../../core/types.ts';
 import { chooseFiles } from '../actions.ts';
 import { Bitmap, Modal, Progress } from '../controls.tsx';
-import { useEd } from '../editor.ts';
+import { clock, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { MenuButton } from '../pop.tsx';
 import * as store from '../storage.ts';
 import { openBackup, opening, saveBackup } from './backup.ts';
 import { draw, duplicate, picture, remove } from './projects.ts';
 
-const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, gigabytes = (b: number) => (b < 1e9 ? `${Math.max(1, Math.round(b / 1e6))} MB` : `${(b / 1e9).toFixed(1)} GB`);
+const gigabytes = (b: number) => (b < 1e9 ? `${Math.max(1, Math.round(b / 1e6))} MB` : `${(b / 1e9).toFixed(1)} GB`);
 
 /** Every project that is saved in this browser. */
 export function Projects() {

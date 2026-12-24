@@ -8,7 +8,7 @@ import { Icon } from './icons.tsx';
 
 /** What the panels that change a clip are made of. */
 
-export function Section({ title, children, extra }: { /** Not needed for a single slider, which has a name of its own. */ title?: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec">{title && <h3>{title}{extra}</h3>}{children}</section>; }
+export function Section({ title, children, extra }: { /** Not needed for a single slider, which has a name of its own. */ title?: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec">{title && (extra ? <header><h3>{title}</h3>{extra}</header> : <h3>{title}</h3>)}{children}</section>; }
 export const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
 export const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
 export const commit = () => ed.commit();

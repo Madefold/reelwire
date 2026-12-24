@@ -4,13 +4,13 @@ import { said } from '../../core/script.ts';
 import type { Pick } from '../../core/shorts.ts';
 import { pickFiles } from '../actions.ts';
 import { Bitmap, Progress, Select, Toggle } from '../controls.tsx';
-import { useEd } from '../editor.ts';
+import { clock, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { ListenOptions, Hearing, Unheard, hear, hearing } from '../speech/Listen.tsx';
 import * as store from '../storage.ts';
 import { at, back, choose, draw, edit, making, own, parts, poster, recall, running, saveAll, seconds } from './shorts.ts';
 
-const STYLES = [{ id: '', name: 'None' }, ...CAPTION_STYLES.map(s => ({ id: s.id, name: s.name }))], clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+const STYLES = [{ id: '', name: 'None' }, ...CAPTION_STYLES.map(s => ({ id: s.id, name: s.name }))];
 
 /** The project a short was made from, while it still exists. */
 export function useSource() {
