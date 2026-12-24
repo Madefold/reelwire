@@ -36,7 +36,7 @@ SETTINGS = name? speed?(0.1-16) keepPitch?(default true) volume?(0-10) duck?(dB 
 {op:"trimClip", clip, start?:T, end?:T, ripple?}
 {op:"split", at:T, clips?:[id]}  the right-hand part gets a new id
 {op:"deleteClips", clips:[id], ripple?}  ripple closes the gap on that track
-{op:"cutRanges", ranges:[[T,T],...], through?:[id]}  removes these times from ALL tracks and closes the gaps. Use original times for every range. Best for silence and mistakes. List music clips in through, so the song plays on.
+{op:"cutRanges", ranges:[[T,T],...], through?:[id]}  removes these times from ALL tracks and closes the gaps. Use original times for every range. Best for silence and mistakes. List music clips in through, so the song plays on and fades out where it now ends.
 {op:"moveRange", from:T, to:T, at:T, through?:[id]}  takes this stretch of ALL tracks to another moment, for example a sentence that should come first
 {op:"closeGaps", track}
 {op:"setTransition", clip, type|null, duration?, params?}  into this clip from the one before it

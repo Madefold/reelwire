@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatSrt, parseSrt } from '../src/core/captions.ts';
 import { evaluateLayer } from '../src/core/evaluate.ts';
 import { OpError, applyOps, type Op } from '../src/core/ops.ts';
-import { clipEnd, projectFrames } from '../src/core/types.ts';
+import { clipEnd, projectFrames, type Project } from '../src/core/types.ts';
 import { base, clip, main, run, sane } from './helpers.ts';
 
 const text = (p: ReturnType<typeof base>, track = 'captions') => p.tracks.find(t => t.id === track)!.clips.map(c => [c.text!.content, c.start / p.fps, clipEnd(c) / p.fps]);
@@ -83,6 +83,10 @@ describe('titles and pictures across a cut', () => {
     const q = run(p, { op: 'cutRanges', ranges: [[2, 4], [5, 5.5]] }), all = q.tracks.flatMap(t => t.clips); sane(q);
     expect(all.filter(c => c.type !== 'video')).toHaveLength(2); const t = clip(q, 'T'); expect([t.start / 30, t.duration / 30, t.text!.content, !!t.animIn, !!t.animOut]).toEqual([1, 3.5, 'A long title', true, true]);
     expect(t.keyframes.x).toEqual([{ t: 0, v: 0 }, { t: 2.5, v: 1 }]); expect(clip(q, 'P').duration / 30).toBe(7.5);
+  });
+  it('let a song that loses its ending fade out, and leave the others alone', () => {
+    const p = (more = {}) => run(base(), { op: 'addClip', media: 'v', duration: 18 }, { op: 'addClip', id: 'M', media: 'a', at: 0, ...more }), fade = (p: Project, a = 2, b = 4) => clip(run(p, { op: 'cutRanges', ranges: [[a, b]], through: ['M'] }), 'M').fadeOut;
+    expect(fade(p())).toBe(1.5); expect(fade(p({ in: 57 }))).toBe(0.7); expect(fade(p({ duration: 18 }))).toBe(0); expect(fade(p({ fadeOut: 0.8 }))).toBe(0.8); expect(fade(p(), 2, 2.1)).toBe(0);
   });
   it('let music play through when asked', () => {
     const p = run(base(), { op: 'addClip', media: 'v', duration: 10 }, { op: 'addClip', id: 'M', media: 'a', at: 0, duration: 10, fadeOut: 1 }), q = run(p, { op: 'cutRanges', ranges: [[2, 4]], through: ['M'] });

@@ -1,4 +1,5 @@
 import { keepWords, spread } from './captions.ts';
+import { fadeFor } from './sound.ts';
 import { clipEnd, newId, type Clip, type Keyframe, type Project, type Word } from './types.ts';
 
 /** Cutting one clip into parts, and copying it. Nothing here knows about tracks. */
@@ -43,6 +44,9 @@ export function squeeze(p: Project, c: Clip, cuts: [number, number][], caption: 
   const gone = (f: number) => cuts.reduce((s, [a, b]) => s + Math.max(0, Math.min(f, b) - Math.max(a, c.start)), 0), duration = c.duration - gone(clipEnd(c));
   if (duration <= 0) return null; if (duration === c.duration) return c;
   const move = (t: number) => t - gone(c.start + t * p.fps) / p.fps, out: Clip = { ...c, duration, keyframes: Object.fromEntries(Object.entries(c.keyframes).map(([k, v]) => [k, v.map(f => ({ ...f, t: move(f.t) }))])) };
+  // A song that loses its own ending would stop in the middle of a note.
+  const file = c.type === 'audio' && c.fadeOut < 0.3 ? p.media.find(m => m.id === c.mediaId) : undefined, stop = (d: number) => c.in + (d / p.fps) * c.speed;
+  if (file && stop(c.duration) > file.duration - 0.5 && stop(duration) < file.duration - 0.3) out.fadeOut = fadeFor(duration / p.fps);
   if (!caption) return out;
   const words = wordsOf(p, c), keep = words.map(w => { const f = c.start + middle(w) * p.fps; return !cuts.some(([a, b]) => f >= a && f < b); });
   return keep.includes(true) ? say(p, out, c, words, keep, move) : null;

@@ -31,6 +31,9 @@ export function room(list: Range[], t: number, db: number): number {
   const there = Math.max(last ? ease(1 - (t - last[1] - HOLD) / UP) : 0, next ? ease(1 - (next[0] - 0.05 - t) / DOWN) : 0); return 10 ** ((-db * there) / 20);
 }
 
+/** How long a sound of this length fades out where it does not come to an end of its own, in seconds. */
+export const fadeFor = (length: number) => Math.round(Math.min(1.5, length / 3) * 10) / 10;
+
 /** What a good voice reaches in finished videos, in LUFS. Video sites turn everything down to about this. */
 const TARGET = -16;
 /** The volume at which something of this loudness is as loud as everything else. Null when there is nothing to hear. */
