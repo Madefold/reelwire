@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { COVER, isTall } from '../core/cover.ts';
 import { findClip, projectFrames } from '../core/types.ts';
 import type { Box } from '../engine/compositor.ts';
 import { IconButton, Select } from './controls.tsx';
@@ -6,10 +7,10 @@ import { ed, timecode, useEd } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { editText, loadSample, offerFill, pickFiles } from './actions.ts';
 
-const SIZES = [{ id: '16:9', name: '16:9 wide', w: 1920, h: 1080 }, { id: '9:16', name: '9:16 vertical', w: 1080, h: 1920 }, { id: '1:1', name: '1:1 square', w: 1080, h: 1080 }, { id: '4:5', name: '4:5 portrait', w: 1080, h: 1350 }, { id: '21:9', name: '21:9 cinema', w: 2560, h: 1080 }];
+const SIZES = [{ id: '16:9', note: 'Wide, for YouTube', w: 1920, h: 1080 }, { id: '9:16', note: 'Tall, for TikTok, Reels and Shorts', w: 1080, h: 1920 }, { id: '1:1', note: 'Square', w: 1080, h: 1080 }, { id: '4:5', note: 'Portrait, for feeds', w: 1080, h: 1350 }, { id: '21:9', note: 'Cinema', w: 2560, h: 1080 }];
 
 export function Stage() {
-  const e = useEd(), p = e.project, wrap = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null), holder = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 });
+  const e = useEd(), p = e.project, wrap = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null), holder = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [cover, setCover] = useState(() => localStorage.getItem('reelwire.cover') === '1');
   const empty = !projectFrames(p) && !p.media.length;
 
   useEffect(() => {
@@ -25,23 +26,34 @@ export function Stage() {
     const t = setTimeout(() => void ed.view.call('resize', even(size.w), even(size.h)), 30); return () => clearTimeout(t);
   }, [size.w, size.h, p.width]);
 
+  const see = () => { localStorage.setItem('reelwire.cover', cover ? '0' : '1'); setCover(!cover); };
   const ratio = SIZES.find(s => s.w * p.height === s.h * p.width)?.id ?? 'custom';
   return (
     <section className="stage" aria-label="Preview" ref={shell}>
       <div className="canvas-wrap" ref={wrap}>
-        <div className="canvas" ref={holder} style={{ width: size.w, height: size.h, visibility: empty ? 'hidden' : 'visible' }}>{!empty && <Handles w={size.w} h={size.h} />}</div>
+        <div className="canvas" ref={holder} style={{ width: size.w, height: size.h, visibility: empty ? 'hidden' : 'visible' }}>{!empty && <>{cover && isTall(p) && <Cover />}<Handles w={size.w} h={size.h} /></>}</div>
         {empty && !e.loading && <Welcome />}
       </div>
       <div className="transport">
         <Clock />
         <div className="keys"><IconButton icon="start" label="Go to start" keys="Home" onClick={() => e.seek(0)} /><button type="button" className="play" aria-label={e.playing ? 'Pause' : 'Play'} title="Play or pause  (Space)" disabled={!e.length} onClick={() => e.toggle()}><Icon name={e.playing ? 'pause' : 'play'} size={18} /></button><IconButton icon="end" label="Go to end" keys="End" onClick={() => e.seek(e.length - 1)} /></div>
         <div className="right">
-          <Select label="Canvas shape" value={ratio} options={[...SIZES.map(s => ({ id: s.id, name: s.name })), ...(ratio === 'custom' ? [{ id: 'custom', name: `${p.width} x ${p.height}` }] : [])]} onChange={v => { const s = SIZES.find(x => x.id === v); if (s && e.do([{ op: 'setProject', width: s.w, height: s.h }], `Change shape to ${s.id}`)) offerFill(); }} />
+          <Select label="Canvas shape" value={ratio} options={[...SIZES.map(s => ({ id: s.id, name: s.id, note: s.note })), ...(ratio === 'custom' ? [{ id: 'custom', name: `${p.width} x ${p.height}` }] : [])]} onChange={v => { const s = SIZES.find(x => x.id === v); if (s && e.do([{ op: 'setProject', width: s.w, height: s.h }], `Change shape to ${s.id}`)) offerFill(); }} />
+          {isTall(p) && <IconButton icon="phone" label="Show what the apps cover" on={cover} onClick={see} />}
           <IconButton icon="full" label="Full screen" keys="F" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current!.requestFullscreen(); }} />
         </div>
       </div>
     </section>
   );
+}
+
+/** What the apps for tall videos put over the picture. It is only drawn here, never into the video. */
+function Cover() {
+  const W = 1080, H = 1920, top = COVER.top * H, low = H - COVER.bottom * H, right = W - COVER.side * W, from = COVER.from * H, x = (right + W) / 2, bar = (y: number, w: number, at = 60, h = 26) => <rect x={at} y={y} width={w} height={h} rx={h / 2} />;
+  return <svg className="cover" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="The dark parts are covered by buttons and text in TikTok, Reels and Shorts">
+    <path className="under" d={`M0 0H${W}V${top}H0zM${right} ${from}H${W}V${H}H0V${low}H${right}z`} />
+    <g>{bar(110, 150, 330)}{bar(110, 190, 540)}{bar(152, 60, 605, 8)}<circle cx={x} cy={from + 90} r="46" />{[1, 2, 3, 4].map(i => <g key={i}><circle cx={x} cy={from + 90 + i * 178} r="34" />{bar(from + 134 + i * 178, 48, x - 24, 14)}</g>)}{bar(low + 62, 300, 60, 34)}{bar(low + 130, 720)}{bar(low + 176, 560)}{bar(low + 246, 380, 60, 22)}</g>
+  </svg>;
 }
 
 function Clock() {
