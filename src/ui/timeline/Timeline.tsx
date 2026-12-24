@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Op } from '../../core/ops.ts';
+import { talk } from '../../core/sound.ts';
 import { clipEnd, findClip, newId, projectFrames, type Track } from '../../core/types.ts';
 import { addItem, applyShader, dragging, itemOps, type Item } from '../actions.ts';
 import { agent } from '../agent/link.ts';
@@ -170,7 +171,7 @@ export function Timeline() {
               <Head t={t} width={HEAD} sound={t.kind === 'audio' || t.id === main || t.clips.some(hasSound)} />
               <div className="lane" role="group" aria-label={t.name} onPointerDown={lane} onContextMenu={ev => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, track: t.id }); }}>
                 {t.clips.map(c => { const x = c.start * ppf, w = c.duration * ppf; if (x + w < win.x || x > win.x + win.w) return null; const m = p.media.find(q => q.id === c.mediaId);
-                  return <ClipView key={c.id} c={c} m={m} x={x} w={w} h={heightOf(t, t.id === main) - 6} from={Math.max(0, win.x - x)} to={Math.min(w, win.x + win.w - x)} pps={pps} fps={fps} selected={e.selection.includes(c.id)} fading={moving.includes(c.id)} strip={c.mediaId ? e.strips.get(c.mediaId) : undefined} levels={c.mediaId ? e.levels.get(c.mediaId) : undefined} glow={e.touched.get(c.id) ?? 0} lost={!!c.mediaId && e.missing.has(c.mediaId)} stop={c.id === stop} grab={grab} walk={walk} menu={ask} />; })}
+                  return <ClipView key={c.id} c={c} m={m} x={x} w={w} h={heightOf(t, t.id === main) - 6} from={Math.max(0, win.x - x)} to={Math.min(w, win.x + win.w - x)} pps={pps} fps={fps} selected={e.selection.includes(c.id)} fading={moving.includes(c.id)} strip={c.mediaId ? e.strips.get(c.mediaId) : undefined} levels={c.mediaId ? e.levels.get(c.mediaId) : undefined} voices={c.duck ? talk(e.lean(p)) : undefined} glow={e.touched.get(c.id) ?? 0} lost={!!c.mediaId && e.missing.has(c.mediaId)} stop={c.id === stop} grab={grab} walk={walk} menu={ask} />; })}
                 {t.kind === 'visual' && t.id !== 'captions' && !moving.length && t.clips.map((c, i) => { const x = c.start * ppf, w = c.duration * ppf; return i && c.start - clipEnd(t.clips[i - 1]) <= 1 && w > 14 && x > win.x - 40 && x < win.x + win.w ? <Cut key={c.id} c={c} x={x} w={w} h={heightOf(t, t.id === main) - 6} /> : null; })}
                 {t.id === main && !total && <p className="hint">Videos you add line up here</p>}
               </div>

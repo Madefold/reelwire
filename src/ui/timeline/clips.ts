@@ -62,7 +62,7 @@ export const hasSound = (c: Clip) => c.type === 'audio' || (c.type === 'video' &
 /** Puts the sound of a video on a track of its own. */
 export function detach(c: Clip) {
   const id = newId('c'), s = (f: number) => f / ed.project.fps, keys = c.keyframes.volume;
-  if (ed.do([{ op: 'addClip', id, type: 'audio', media: c.mediaId, at: s(c.start), duration: s(c.duration), in: c.in, speed: c.speed, keepPitch: c.keepPitch, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut }, ...(keys ? [{ op: 'setKeyframes', clip: id, prop: 'volume', keys } as Op, { op: 'setKeyframes', clip: c.id, prop: 'volume', keys: [] } as Op] : []), { op: 'updateClips', clips: [c.id], set: { volume: 0 } }], 'Detach sound')) ed.select([id]);
+  if (ed.do([{ op: 'addClip', id, type: 'audio', media: c.mediaId, at: s(c.start), duration: s(c.duration), in: c.in, speed: c.speed, keepPitch: c.keepPitch, volume: c.volume, duck: c.duck, clean: c.clean, fadeIn: c.fadeIn, fadeOut: c.fadeOut }, ...(keys ? [{ op: 'setKeyframes', clip: id, prop: 'volume', keys } as Op, { op: 'setKeyframes', clip: c.id, prop: 'volume', keys: [] } as Op] : []), { op: 'updateClips', clips: [c.id], set: { volume: 0 } }], 'Detach sound')) ed.select([id]);
 }
 /** Holds the picture at the orange line for two seconds. */
 export async function freeze(c: Clip) {

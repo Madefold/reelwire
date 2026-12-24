@@ -224,6 +224,14 @@ try {
     assert.match(textOf(await call('history', { action: 'list' })), /^1\. Follow the face \(claude-code-test|^1\. Follow the face \(Claude Code/);
   });
 
+  await check('edit makes clips equally loud and lets music step back for voices', async () => {
+    await call('projects', { action: 'new', name: 'Loudness' }); const made = await call('import_media', { paths: [join(MEDIA, 'talk.mp4'), join(MEDIA, 'soft.wav'), join(MEDIA, 'pad.wav')] }), [talk, soft, pad] = textOf(made).match(/\[[^\]]+\]/g).map(s => s.slice(1, -1));
+    await call('edit', { label: 'Place', ops: [{ op: 'addClip', id: 'T', media: talk }, { op: 'addClip', id: 'S', media: soft, at: 22 }, { op: 'addClip', id: 'P', media: pad, at: 0, duck: 12 }] });
+    const mixed = await call('edit', { label: 'x', ops: [{ op: 'matchVolume' }, { op: 'split', at: 2 }] }); assert.ok(mixed.isError); assert.match(textOf(mixed), /in a call of its own/);
+    const done = textOf(await call('edit', { label: 'Same loudness', ops: [{ op: 'matchVolume' }] })), volume = id => Number(done.match(new RegExp(`\\b${id} ([\\d.]+)`))?.[1]); assert.ok(volume('T') < 1 && volume('S') > 3, done); assert.ok(Number.isNaN(volume('P')), 'music that steps back stays as it is');
+    const p = textOf(await call('get_project')); assert.match(p, /\[P\].*duck=12/); assert.match(textOf(await call('edit', { label: 'x', ops: [{ op: 'matchVolume' }] })), /equally loud already/); const gone = await call('edit', { label: 'x', ops: [{ op: 'matchVolume', clips: ['nope'] }] }); assert.ok(gone.isError); assert.match(textOf(gone), /nope/);
+  });
+
   await check('zero browser console/page errors during MCP session', async () => {
     assert.deepEqual(x.errors, [], JSON.stringify(x.errors));
   });

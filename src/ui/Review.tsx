@@ -37,7 +37,7 @@ function Runtime({ p, frames, rms }: { p: Project; frames: number; rms: Float32A
     try {
       await ctx.resume();
       if (ctx !== audio.current) return;
-      const preview = applyOps(p, [operation]).project;
+      const preview = ed.lean(applyOps(p, [operation]).project);
       const start = Math.max(0, Math.round(join / fps * 48000) - 48000);
       const end = Math.min(Math.round(after / fps * 48000), Math.round(join / fps * 48000) + 48000);
       const channels = await ed.work.call('audition', preview, start, end - start);

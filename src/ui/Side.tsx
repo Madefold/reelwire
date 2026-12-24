@@ -1,10 +1,10 @@
 import { Review } from './Review.tsx';
-import { sample } from '../core/evaluate.ts';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ANIMATIONS, FONTS_LIST, TEXT_STYLES, findShader, listShaders } from '../core/registry.ts';
-import type { ClipSettings, Op } from '../core/ops.ts';
+import type { Op } from '../core/ops.ts';
 import { writeCaption } from '../core/script.ts';
 import { clipEnd, findClip, type Clip, type Param, type ParamValue, type Spoken, type TextProps } from '../core/types.ts';
+import { AnimatedSlider, Prop, Section, Switch, commit, draftAll, setAll } from './adjust.tsx';
 import { HOSTED, NAMES, agent, type Message } from './agent/link.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
 import { ed, useEd, type SideTab } from './editor.ts';
@@ -12,6 +12,7 @@ import { croppable } from './faces/faces.ts';
 import { Follow } from './faces/Follow.tsx';
 import { Icon } from './icons.tsx';
 import { Picker } from './pop.tsx';
+import { Sound } from './sound/Sound.tsx';
 
 export function Side() {
   const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
@@ -25,11 +26,6 @@ export function Side() {
 }
 
 // --- adjust ----------------------------------------------------------------------------------------------------------
-function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) { return <section className="sec"><h3>{title}{extra}</h3>{children}</section>; }
-const draftAll = (ids: string[], set: ClipSettings, label: string) => ed.draft(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
-const setAll = (ids: string[], set: ClipSettings, label: string) => ed.do(ed.step([{ op: 'updateClips', clips: ed.kin(ids), set }]), label);
-const commit = () => ed.commit();
-
 function Adjust() {
   const e = useEd(), clips = e.selection.map(id => findClip(e.project, id)?.clip).filter((c): c is Clip => !!c);
   if (!clips.length) return <ProjectSettings />;
@@ -39,11 +35,11 @@ function Adjust() {
       <p className="who">{clips.length > 1 ? `${clips.length} clips` : c.name}<span>{((clips.length > 1 ? clips.reduce((s, x) => s + x.duration, 0) : c.duration) / e.project.fps).toFixed(2)} s</span></p>
       {all(x => x.type === 'text') && <TextEdit clips={clips} ids={ids} />}
       {all(x => x.type === 'generator') && <Section title="Background"><Select label="Kind" value={c.generator!.type} options={listShaders(e.project, 'generator').map(d => ({ id: d.id, name: d.name }))} onChange={v => setAll(ids, { generator: { type: v } }, 'Change background')} /><Params defs={findShader(e.project, 'generator', c.generator!.type)?.params ?? []} values={c.generator!.params} draft={v => draftAll(ids, { generator: { params: v } }, 'Adjust background')} /></Section>}
-      {timed && <Section title="Speed and sound">
+      {timed && <Section>
         <Slider label="Speed" value={c.speed} min={0.25} max={4} step={0.05} unit="x" reset={1} onDraft={v => draftAll(ids, { speed: v }, 'Change speed')} onCommit={commit} />
-        {c.speed !== 1 && <div className="field"><label title="Off makes voices higher when faster and deeper when slower">Keep pitch</label><Toggle label="Keep pitch" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} /></div>}
-        {(c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <><Prop c={c} ids={ids} name="volume" label="Volume" min={0} max={2} scale={100} unit="%" reset={1} /><Slider label="Fade in" value={c.fadeIn} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeIn: v }, 'Fade in')} onCommit={commit} /><Slider label="Fade out" value={c.fadeOut} min={0} max={5} step={0.1} unit="s" onDraft={v => draftAll(ids, { fadeOut: v }, 'Fade out')} onCommit={commit} /></>}
+        {c.speed !== 1 && <Switch label="Keep pitch" title="Off makes voices higher when faster and deeper when slower" on={c.keepPitch !== false} onChange={v => setAll(ids, { keepPitch: v }, 'Change pitch')} />}
       </Section>}
+      {timed && (c.type === 'audio' || e.project.media.find(m => m.id === c.mediaId)?.hasAudio) && <Sound c={c} ids={ids} />}
       {seen && c.type !== 'adjustment' && <Section title="Position">
         <Prop c={c} ids={ids} name="scale" label="Size" min={0.05} max={3} scale={100} unit="%" reset={1} /><Prop c={c} ids={ids} name="x" label="Across" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="y" label="Down" min={-1} max={1} scale={100} unit="%" step={0.005} reset={0} /><Prop c={c} ids={ids} name="rotation" label="Turn" min={-180} max={180} step={1} unit="°" reset={0} /><Prop c={c} ids={ids} name="opacity" label="Opacity" min={0} max={1} scale={100} unit="%" reset={1} />
         {all(x => x.type === 'video' || x.type === 'image') && <Select label="Fit" value={c.fit} options={[{ id: 'contain', name: 'Show all of it' }, { id: 'blur', name: 'Blurred background' }, { id: 'cover', name: 'Fill the frame' }, { id: 'none', name: 'Original size' }]} onChange={v => setAll(ids, { fit: v }, 'Change fit')} />}
@@ -55,43 +51,6 @@ function Adjust() {
       {seen && <Effects c={c} ids={ids} />}
     </div>
   );
-}
-
-/** An animatable value. The diamond adds or removes a keyframe at the playhead. */
-function Prop({ c, ids, name, label, ...r }: { c: Clip; ids: string[]; name: 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'volume'; label: string; min: number; max: number; step?: number; scale?: number; unit?: string; reset?: number }) {
-  const draft = (v: number) => ed.draft(ids.length > 1 ? [{ op: 'updateClips', clips: ed.kin(ids), set: { [name]: v } }] : ed.propOps(c, { [name]: v }), `Change ${label.toLowerCase()}`);
-  return <AnimatedSlider c={c} name={name} base={c[name]} label={label} draft={draft} single={ids.length === 1} {...r} />;
-}
-
-type AnimatedProps = Omit<Parameters<typeof Slider>[0], 'onDraft' | 'onCommit' | 'value'> & {
-  c: Clip; name: string; base: number; draft: (v: number) => void; single: boolean;
-};
-
-function AnimatedSlider({ c, name, base, label, draft, single, ...r }: AnimatedProps) {
-  const [frame, setFrame] = useState(ed.frame), keys = c.keyframes[name] ?? [];
-  const animated = keys.length > 0;
-  useEffect(() => animated ? ed.onFrame(setFrame) : undefined, [animated]);
-  const fps = ed.project.fps, t = ((animated ? frame : ed.frame) - c.start) / fps;
-  const here = keys.find(k => Math.abs(k.t - t) < 0.5 / fps);
-  const inside = () => {
-    if (ed.frame >= c.start && ed.frame < clipEnd(c)) return true;
-    ed.toast('Move the orange line over the clip to edit a keyframe.');
-    return false;
-  };
-  const change = (v?: number): Op => {
-    const now = (ed.frame - c.start) / fps;
-    const hit = keys.find(k => Math.abs(k.t - now) < 0.5 / fps);
-    const next = keys.filter(k => k !== hit);
-    if (v !== undefined || !hit) next.push({ t: hit?.t ?? now, v: v ?? sample(keys, now, base), ease: hit ? hit.ease : 'inOut' });
-    return { op: 'setKeyframes', clip: c.id, prop: name, keys: next };
-  };
-  const toggle = () => { if (inside()) ed.do([change()], here ? 'Remove keyframe' : 'Add keyframe'); };
-  const adjust = (v: number) => {
-    if (!single || !animated) draft(v);
-    else if (inside()) ed.draft([change(v)], `Animate ${label.toLowerCase()}`);
-  };
-  return <Slider label={label} value={sample(keys, t, base)} {...r} onDraft={adjust} onCommit={commit} extra={single &&
-    <button type="button" className={`kf ${here ? 'on' : animated ? 'some' : ''}`} aria-label={`${here ? 'Remove' : 'Add'} ${label} keyframe`} title={here ? 'Remove this keyframe' : 'Animate at the orange line'} onClick={toggle}><Icon name="key" size={13} /></button>} />;
 }
 
 /** Fonts that come in several weights: from, to and the steps between. */

@@ -10,6 +10,7 @@ import { croppable, followFaces } from '../faces/faces.ts';
 import { SUBTITLES, addSubtitles } from '../importing.ts';
 import { script } from '../script/state.ts';
 import { keep, making, own, parts, recall, seconds } from '../shorts/shorts.ts';
+import { matchVolume } from '../sound/sound.ts';
 import { transcribe } from '../speech/speech.ts';
 import { dropMedia, listProjects, loadProject, saveProject, storeMedia } from '../storage.ts';
 
@@ -64,6 +65,8 @@ export async function runTool(by: string, tool: string, a: Record<string, any>):
     }
     case 'edit': {
       if (!Array.isArray(a.ops)) throw new Error('ops must be a list of operations');
+      const match = a.ops.find(o => o?.op === 'matchVolume') as { clips?: string[] } | undefined; if (match && a.ops.length > 1) throw new Error('Send matchVolume in a call of its own, after the other changes. It has to listen to the clips first.');
+      if (match) { const ops = await matchVolume(ed, match.clips); if (ops.length) ed.run(ops, String(a.label ?? 'Match volume').slice(0, 80), by); return say(ops.length ? `Equally loud now. New volumes: ${ops.map(o => (o.op === 'updateClips' ? `${o.clips.join(', ')} ${o.set.volume}` : o.op === 'setKeyframes' ? `${o.clip} (keyframes scaled)` : '')).join('; ')}` : 'They were equally loud already.'); }
       const made = ed.run(a.ops as Op[], String(a.label ?? 'Edit').slice(0, 80), by);
       const lines = made.map((ids, i) => (ids.length ? `${i + 1}. ${a.ops[i].op}: ${ids.length > 12 ? `${ids.length} created, ${ids[0]} to ${ids.at(-1)}` : ids.join(', ')}` : '')).filter(Boolean);
       return say(`Done. The timeline is ${sec(ed.length)}s long.${lines.length ? `\nCreated:\n${lines.join('\n')}` : ''}`);

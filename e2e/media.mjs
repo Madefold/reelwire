@@ -12,6 +12,9 @@ const lavfi = s => ['-f', 'lavfi', '-i', s], h264 = ['-c:v', 'libx264', '-preset
 // Lines with pauses, filler words and a sentence said twice, the way a first take sounds.
 const LINES = [['Hello and welcome back.', 1.3], ['Um, today I want to show you, uh, how to cut a video.', 1.2], ['Today I want to show you how to cut a video.', 1.6], ['First you open the editor.', 0.9], ['Then you drop your clip on the timeline.', 1.4], ['That is all you need to know.', 0.6]];
 
+/** The lines above, spoken by the computer, as inputs and a filter that ends in [a]. Input 0 is free. */
+const spoken = (volume = 1.6) => ({ inputs: LINES.flatMap(([say]) => lavfi(`flite=voice=slt:text='${say.replace(/[,']/g, m => '\\' + m)}'`)), chain: LINES.map(([, rest], i) => `[${i + 1}:a]aresample=48000,apad=pad_dur=${rest}[s${i}]`).join(';') + ';' + LINES.map((_, i) => `[s${i}]`).join('') + `concat=n=${LINES.length}:v=0:a=1,volume=${volume}[a]` });
+
 const FILES = {
   'clip60.mp4': f => ff([...lavfi('testsrc2=size=1920x1080:rate=30:duration=60'), ...lavfi("aevalsrc='0.3*sin(2*PI*(220+110*floor(mod(t,4)))*t)*(0.6+0.4*sin(2*PI*t))|0.3*sin(2*PI*(330+110*floor(mod(t,4)))*t)':d=60:s=48000"), ...h264, '-b:v', '8M', ...aac, '-shortest', f]),
   'rot90.mp4': async f => { const flat = f + '.flat.mp4'; await ff([...lavfi('testsrc2=size=1280x720:rate=30:duration=5'), ...lavfi('sine=frequency=500:duration=5'), ...h264, ...aac, flat]); await ff(['-display_rotation:v:0', '90', '-i', flat, '-c', 'copy', f]); rmSync(flat); },
@@ -28,9 +31,14 @@ const FILES = {
   'dts.mka': f => ff([...lavfi('sine=frequency=700:duration=2'), '-c:a', 'dca', '-strict', '-2', '-ac', '2', f]),
   'interview.mp4': interview,
   'talk.mp4': async f => {
-    const seconds = 26, chain = LINES.map(([, rest], i) => `[${i + 1}:a]aresample=48000,apad=pad_dur=${rest}[s${i}]`).join(';') + ';' + LINES.map((_, i) => `[s${i}]`).join('') + `concat=n=${LINES.length}:v=0:a=1,volume=1.6[a]`;
-    await ff([...lavfi(`testsrc2=size=1280x720:rate=30:duration=${seconds}`), ...LINES.flatMap(([say]) => lavfi(`flite=voice=slt:text='${say.replace(/[,']/g, m => '\\' + m)}'`)), '-filter_complex', chain, '-map', '0:v', '-map', '[a]', ...h264, ...aac, '-shortest', f]);
+    const { inputs, chain } = spoken(); await ff([...lavfi('testsrc2=size=1280x720:rate=30:duration=26'), ...inputs, '-filter_complex', chain, '-map', '0:v', '-map', '[a]', ...h264, ...aac, '-shortest', f]);
   },
+  // The same voice far too soft, and in a noisy room.
+  'soft.wav': f => { const { inputs, chain } = spoken(0.2); return ff([...lavfi('anullsrc=d=1'), ...inputs, '-filter_complex', chain, '-map', '[a]', f]); },
+  'noisy.wav': f => { const { inputs, chain } = spoken(1); return ff([...lavfi('anoisesrc=color=pink:amplitude=0.09:sample_rate=48000:seed=7:duration=40'), ...inputs, '-filter_complex', `${chain};[a][0:a]amix=inputs=2:duration=first:normalize=0[b]`, '-map', '[b]', f]); },
+  // Music that is always equally loud, and a low tone in which every bad cut can be heard.
+  'pad.wav': f => ff([...lavfi("aevalsrc='0.1*sin(2*PI*220*t)+0.08*sin(2*PI*277.2*t)|0.1*sin(2*PI*220*t)+0.08*sin(2*PI*329.6*t)':d=32:s=48000"), f]),
+  'low.wav': f => ff([...lavfi('sine=frequency=97:duration=10:sample_rate=48000'), '-af', 'volume=12dB', '-ac', '2', f]),
 };
 
 /** Makes what is missing, a few at a time. */

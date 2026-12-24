@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import type { Range } from '../../core/ranges.ts';
 import { findShader } from '../../core/registry.ts';
+import { room } from '../../core/sound.ts';
 import type { Clip, Media, Track } from '../../core/types.ts';
 import { editText } from '../actions.ts';
 import { IconButton } from '../controls.tsx';
@@ -29,20 +31,20 @@ export const Cut = memo(function Cut({ c, x, w, h }: { c: Clip; x: number; w: nu
 });
 
 interface ClipProps {
-  c: Clip; m?: Media; x: number; w: number; h: number; from: number; to: number; pps: number; fps: number; selected: boolean; fading: boolean; strip?: ImageBitmap[]; levels?: Float32Array; glow: number; lost: boolean;
+  c: Clip; m?: Media; x: number; w: number; h: number; from: number; to: number; pps: number; fps: number; selected: boolean; fading: boolean; strip?: ImageBitmap[]; levels?: Float32Array; /** When somebody speaks, if this clip makes room for voices. */ voices?: Range[]; glow: number; lost: boolean;
   /** The one clip that Tab goes to. Arrow keys lead to the others. */
   stop: boolean; grab: (e: React.PointerEvent, id: string, part: Part) => void; walk: (e: React.KeyboardEvent, id: string) => void; menu: (e: React.MouseEvent, id: string) => void;
 }
-export const ClipView = memo(function ClipView({ c, m, x, w, h, from, to, pps, fps, selected, fading, strip, levels, glow, lost, stop, grab, walk, menu }: ClipProps) {
+export const ClipView = memo(function ClipView({ c, m, x, w, h, from, to, pps, fps, selected, fading, strip, levels, voices, glow, lost, stop, grab, walk, menu }: ClipProps) {
   const canvas = useRef<HTMLCanvasElement>(null), draws = c.type === 'video' || c.type === 'audio' || c.type === 'image', span = Math.max(0, to - from);
   useEffect(() => {
     const cv = canvas.current; if (!cv || !span) return; const d = devicePixelRatio || 1, g = cv.getContext('2d')!; cv.width = Math.max(1, Math.round(span * d)); cv.height = Math.round(h * d); g.scale(d, d); const both = c.type === 'video' && m?.hasAudio && h > 44, top = both ? h - 18 : h;
     if (strip?.length && c.type !== 'audio') { const s = strip[0], tw = (s.width / s.height) * top; for (let i = Math.floor(from / tw); i * tw < to; i++) { const t = c.in + (((i + 0.5) * tw) / pps) * c.speed, b = strip[Math.max(0, Math.min(strip.length - 1, Math.floor((t / (m?.duration || 1)) * strip.length)))] ?? s; try { g.drawImage(b, i * tw - from, 0, tw + 0.5, top); } catch { /* being replaced */ } } }
     if (levels?.length && (c.type === 'audio' || both)) {
-      const y0 = c.type === 'audio' ? 15 : top, H = h - y0, vol = Math.min(1.5, c.volume); g.fillStyle = getComputedStyle(cv).color;
-      for (let px = 0; px < span; px += 2) { const a = Math.floor((c.in + ((from + px) / pps) * c.speed) * 100), b = Math.max(a + 1, Math.ceil((c.in + ((from + px + 2) / pps) * c.speed) * 100)); let v = 0; const jump = Math.max(1, Math.floor((b - a) / 40)); for (let i = a; i < b; i += jump) v = Math.max(v, levels[i * 2] ?? 0); const t = (from + px) / pps, D = c.duration / fps, fade = Math.min(1, c.fadeIn ? t / c.fadeIn : 1, c.fadeOut ? (D - t) / c.fadeOut : 1), k = Math.max(0.6, Math.min(H, Math.sqrt(v) * vol * fade * H)); g.fillRect(px, h - k, 1.4, k); }
+      const y0 = c.type === 'audio' ? 15 : top, H = h - y0, vol = c.volume > 1 ? Math.sqrt(c.volume) : c.volume; g.fillStyle = getComputedStyle(cv).color;
+      for (let px = 0; px < span; px += 2) { const a = Math.floor((c.in + ((from + px) / pps) * c.speed) * 100), b = Math.max(a + 1, Math.ceil((c.in + ((from + px + 2) / pps) * c.speed) * 100)); let v = 0; const jump = Math.max(1, Math.floor((b - a) / 40)); for (let i = a; i < b; i += jump) v = Math.max(v, levels[i * 2] ?? 0); const t = (from + px) / pps, D = c.duration / fps, fade = Math.min(1, c.fadeIn ? t / c.fadeIn : 1, c.fadeOut ? (D - t) / c.fadeOut : 1) * (voices ? room(voices, c.start / fps + t, c.duck!) : 1), k = Math.max(0.6, Math.min(H, Math.sqrt(v) * vol * fade * H)); g.fillRect(px, h - k, 1.4, k); }
     }
-  }, [c, m, from, to, pps, h, strip, levels]);
+  }, [c, m, from, to, pps, h, strip, levels, voices]);
   const fresh = Date.now() - glow < 2500, name = c.type === 'text' ? c.text!.content.replace(/\n/g, ' ') : c.name;
   return (
     <div className={`clip ${c.type} ${selected ? 'selected' : ''} ${fading ? 'fading' : ''} ${lost ? 'lost' : ''}`} data-clip={c.id} style={{ left: x, width: Math.max(2, w - 1), height: h }} onPointerDown={e => grab(e, c.id, 'body')} onKeyDown={e => walk(e, c.id)} onContextMenu={e => menu(e, c.id)} onDoubleClick={() => (c.type === 'text' ? editText() : ed.set({ side: 'adjust' }))} role="button" tabIndex={stop ? 0 : -1} aria-label={`${c.type} clip ${name}, ${timecode(c.start, fps)}`} aria-pressed={selected}>

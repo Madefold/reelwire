@@ -3,6 +3,7 @@ import type { Op } from '../core/ops.ts';
 import { shape } from '../core/recorded.ts';
 import { clipEnd, findClip, newFileId, newId, type Media } from '../core/types.ts';
 import type { Editor } from './editor.ts';
+import { offerRoom } from './sound/sound.ts';
 import * as store from './storage.ts';
 
 export interface Incoming { name: string; file: File; storedId?: string }
@@ -50,6 +51,7 @@ export async function addFiles(ed: Editor, files: Incoming[], o: Placing = {}): 
     }
   } finally { ed.importing--; ed.emit(); }
   if (empty && ed.length && !o.by && !localStorage.getItem('reelwire.hint')) { localStorage.setItem('reelwire.hint', '1'); ed.toast('Drag the ends of a clip to trim it. Split cuts it in two at the orange line.', false, { label: 'Got it', run: () => {} }); }
+  if (!o.by && added.some(m => m.kind === 'audio')) void offerRoom(ed);
   if (bad.length) { if (o.by) throw new Error(bad.join(' ')); ed.toast(bad.join(' '), true); }
   return added;
 }

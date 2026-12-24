@@ -5,6 +5,7 @@ import { ed } from './editor.ts';
 import { croppable } from './faces/faces.ts';
 import { follow } from './faces/Follow.tsx';
 import { isBackup, openBackup } from './projects/backup.ts';
+import { offerRoom } from './sound/sound.ts';
 
 export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt';
 export function chooseFiles(accept = ACCEPT, multiple = true): Promise<File[]> {
@@ -36,7 +37,7 @@ export function itemOps(i: Item, at: number | undefined, track?: string): { ops:
   if (i.kind === 'adjustment') return { id, label: 'Add adjustment layer', ops: [{ op: 'addClip', type: 'adjustment', ...place, at: at ?? ed.time() }] };
   return null;
 }
-export function addItem(i: Item, at?: number, track?: string) { const r = itemOps(i, at, track); if (r && ed.do(track === ed.mainId ? ed.step(r.ops) : r.ops, r.label)) { ed.select([r.id], i.kind !== 'media'); if (i.kind === 'text') editText(); const c = ed.project.tracks.flatMap(t => t.clips).find(x => x.id === r.id); if (c && (ed.frame < c.start || ed.frame >= clipEnd(c))) ed.seek(c.start + Math.min(c.duration - 1, Math.round(ed.project.fps * 0.6))); } }
+export function addItem(i: Item, at?: number, track?: string) { const r = itemOps(i, at, track); if (r && ed.do(track === ed.mainId ? ed.step(r.ops) : r.ops, r.label)) { ed.select([r.id], i.kind !== 'media'); if (i.kind === 'text') editText(); if (i.kind === 'media') void offerRoom(ed); const c = ed.project.tracks.flatMap(t => t.clips).find(x => x.id === r.id); if (c && (ed.frame < c.start || ed.frame >= clipEnd(c))) ed.seek(c.start + Math.min(c.duration - 1, Math.round(ed.project.fps * 0.6))); } }
 
 /** Puts the cursor in the selected text with everything marked, so typing replaces it. */
 export function editText() { ed.set({ side: 'adjust' }); setTimeout(() => { const t = document.querySelector<HTMLTextAreaElement>('.adjust textarea'); t?.focus(); t?.select(); }, 0); }

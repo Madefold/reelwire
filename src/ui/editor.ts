@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { History } from '../core/history.ts';
 import { applyOps, type Op, type OpError } from '../core/ops.ts';
+import { speech } from '../core/sound.ts';
 import { clipEnd, emptyProject, findClip, projectFrames, type Clip, type Media, type Project } from '../core/types.ts';
 import { Engine } from '../engine/client.ts';
 import type { Box } from '../engine/compositor.ts';
@@ -9,8 +10,7 @@ import { FONT_FILES } from './fonts.ts';
 import { addFiles, type Incoming, type Placing } from './importing.ts';
 import * as store from './storage.ts';
 
-/** The engine never needs the words of a file, and an hour of them is a lot to send. */
-const lean = (p: Project): Project => (p.media.some(m => m.words) ? { ...p, media: p.media.map(({ words: _, heard: __, ...m }) => m) } : p);
+const ducks = (p: Project) => p.tracks.some(t => t.clips.some(c => c.duck)), cleans = (p: Project) => p.tracks.some(t => t.clips.some(c => c.clean));
 const abs = FONT_FILES.map(f => ({ ...f, url: new URL(f.url, location.href).href }));
 
 export interface Toast { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
@@ -38,6 +38,8 @@ export class Editor {
   side: SideTab = 'agent';
   lib: LibTab = 'media';
   dialog: Dialog = null;
+  /** What takes background noise away. It is downloaded the first time somebody wants it. */
+  remover: { state: 'none' | 'loading' | 'ready' | 'failed'; done: number; why?: string } = { state: 'none', done: 0 };
   watching: Made | null = null;
   question: Question | null = null;
   boxes: Box[] = [];
@@ -68,6 +70,7 @@ export class Editor {
       else if (e.ev === 'error') this.toast(e.message, true);
       else if (e.ev === 'lost') this.stuck = setTimeout(() => this.toast('The graphics driver stopped. Reload the page to get the preview back; your work is saved.', true), 5000);
       else if (e.ev === 'back') clearTimeout(this.stuck);
+      else if (e.ev === 'remover') { this.remover.done = e.done; this.emit(); }
     };
     void this.view.call('fonts', abs);
   }
@@ -86,9 +89,27 @@ export class Editor {
     if (!this.back) {
       this.back = new Engine();
       this.back.onevent = e => { if (e.ev === 'progress') { const j = this.jobs.get(e.job); if (j) { j.done = e.done; this.emit(); } } else if (e.ev === 'error') this.toast(e.message, true); };
-      void this.back.call('fonts', abs); for (const [id, f] of this.files) void this.back.call('file', id, f); void this.back.call('project', lean(this.project));
+      void this.back.call('fonts', abs); for (const [id, f] of this.files) void this.back.call('file', id, f); void this.back.call('project', this.lean(this.project));
     }
     return this.back;
+  }
+
+  /** What the engines get of a project: without the words of its files, which they never need. An hour of them is a lot to send. They learn when somebody speaks if a sound steps back for voices. */
+  lean(p: Project): Project {
+    const duck = ducks(p); if (!duck && !p.media.some(m => m.words)) return p; const old = this.sent.get(p); if (old?.n === this.listened) return old.p;
+    const q = { ...p, media: p.media.map(m => { const { words: _, heard: __, ...rest } = m; return duck ? { ...rest, talk: this.talk(m) } : rest; }) }; this.sent.set(p, { n: this.listened, p: q }); return q;
+  }
+  /** When somebody speaks in a file, in seconds. */
+  talk(m: Media): [number, number][] { const l = this.levels.get(m.id); let s = this.spoken.get(m); if (!s || s.l !== l) this.spoken.set(m, (s = { l, talk: speech(m, l) })); return s.talk; }
+  /** Counts the files that were measured. */
+  private listened = 0;
+  private sent = new WeakMap<Project, { n: number; p: Project }>();
+  private spoken = new WeakMap<Media, { l?: Float32Array; talk: [number, number][] }>();
+  /** Gives the engines the project as it is now. The preview shows `frame`, if there is one. */
+  private send(frame?: number, all = true) { const p = this.lean(this.project); void this.view.call('project', p, frame); if (all && this.back) void this.back.call('project', p); if (this.remover.state === 'none' && cleans(p)) void this.getRemover(); }
+  async getRemover() {
+    if (this.remover.state === 'loading' || this.remover.state === 'ready') return; this.remover = { state: 'loading', done: 0 }; this.emit();
+    try { await this.view.call('remover'); this.remover = { state: 'ready', done: 1 }; } catch (e) { this.remover = { state: 'failed', done: 0, why: (e as Error).message }; } this.emit();
   }
 
   // --- changes ----------------------------------------------------------------------------------------------------
@@ -103,7 +124,7 @@ export class Editor {
     // Starting something else, such as dragging a title that is still being typed, keeps what was already there.
     if (this.pending && this.pending.label !== label) this.commit();
     try { this.pending = { ops, label, project: applyOps(this.history.project, ops).project }; } catch { return; }
-    if (!this.drawing) this.drawing = requestAnimationFrame(() => { this.drawing = 0; void this.view.call('project', lean(this.project), this.playing ? undefined : show ?? this.frame); });
+    if (!this.drawing) this.drawing = requestAnimationFrame(() => { this.drawing = 0; this.send(this.playing ? undefined : show ?? this.frame, false); });
     // At once, not on the next picture: a text box that lags behind its own value loses letters.
     this.emit();
   }
@@ -125,7 +146,7 @@ export class Editor {
     const p = this.project; this.selection = this.selection.filter(id => findClip(p, id));
     if (p.fps !== this.rate) { this.setFrame(Math.round((this.frame * p.fps) / this.rate)); this.rate = p.fps; } // The orange line stays at the same moment.
     if (this.frame > Math.max(0, this.length - 1)) this.setFrame(Math.max(0, this.length - 1));
-    void this.view.call('project', lean(p), this.playing ? undefined : this.frame); if (this.back) void this.back.call('project', lean(p));
+    this.send(this.playing ? undefined : this.frame);
     if (this.playing) this.replay();
     this.saveSoon(); this.emit();
   }
@@ -163,7 +184,7 @@ export class Editor {
     this.pending = null; this.history = new History(p); this.selection = []; this.missing = new Set(); this.touched.clear(); this.rate = p.fps; this.setFrame(0); const here = this.history;
     await Promise.all(p.media.map(async m => { const has = this.files.get(m.id); if (has && (this.strips.has(m.id) || this.levels.has(m.id))) return; const f = has ?? (await store.readMedia(m.id)); if (this.history !== here) return; if (f) this.give(m, f); else this.missing.add(m.id); })); if (this.history !== here) return true;
     if (this.missing.size) this.toast(`${this.missing.size} file${this.missing.size > 1 ? 's are' : ' is'} missing from browser storage. Import ${this.missing.size > 1 ? 'them' : 'it'} again to reconnect.`, true);
-    void this.view.call('project', lean(p), 0); if (this.back) void this.back.call('project', lean(p)); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
+    this.send(0); for (const s of [localStorage, sessionStorage]) s.setItem('reelwire.current', p.id); this.emit(); return true;
   }
   /** True while no other tab has this project open. */
   async free(id: string): Promise<boolean> { return !navigator.locks || this.held === id || navigator.locks.request(`reelwire:${id}`, { ifAvailable: true }, l => !!l); }
@@ -191,7 +212,7 @@ export class Editor {
       void this.work.call('strip', m.id, n, 54, true).then(r => show(r.strip)).then(() => this.work.call('strip', m.id, n, 54)).then(r => { show(r.strip); void this.view.glance(m.id, r.glances); }).catch(() => {});
     }
     if (m.kind === 'image') void createImageBitmap(f, { resizeHeight: 54 }).then(b => { this.strips.set(m.id, [b]); this.emit(); }).catch(() => {});
-    if (m.kind === 'audio' || m.hasAudio) { const l = this.work.call('levels', m.id).then(l => { if (this.files.has(m.id)) this.levels.set(m.id, l); this.emit(); }).catch(() => {}).finally(() => this.measuring.delete(l)); this.measuring.add(l); }
+    if (m.kind === 'audio' || m.hasAudio) { const l = this.work.call('levels', m.id).then(l => { if (this.files.has(m.id)) { this.levels.set(m.id, l); this.listened++; } if (ducks(this.project)) this.send(); this.emit(); }).catch(() => {}).finally(() => this.measuring.delete(l)); this.measuring.add(l); }
   }
   private measuring = new Set<Promise<void>>();
   /** Waits until the loudness of every file is known. */
@@ -265,7 +286,12 @@ export class Editor {
   /** Makes a file of the open project, or of another one. */
   export(o: ExportOptions, deliver: (f: File, r: ExportResult) => Promise<string>, other?: Project): Job {
     return this.job('export', `Exporting ${o.format.toUpperCase()}`, async j => {
-      j.cancel = () => void this.work.call('cancel', j.id); j.stays = true; const make = () => this.work.call('export', j.id, o, other);
+      j.cancel = () => void this.work.call('cancel', j.id); j.stays = true; const p = other ?? this.project;
+      const make = async () => {
+        // Music that steps back for voices has to know where they are.
+        if (ducks(p)) { await this.measured(); if (other) for (const m of other.media) if (!m.words && !this.levels.has(m.id) && (m.kind === 'audio' || m.hasAudio)) { this.levels.set(m.id, await this.work.call('levels', m.id)); this.listened++; } }
+        return this.work.call('export', j.id, o, other && this.lean(other));
+      };
       const r = await (other ? this.lend(other, make) : make()); j.note = 'Saving'; this.emit(); return deliver(await store.readExport(r.file), r);
     });
   }
