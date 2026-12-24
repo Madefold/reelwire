@@ -6,7 +6,10 @@
 <meta name="description" content="Reelwire is a free, open-source video editor. Cut, caption and export in your browser, with optional help from Claude Code or Codex.">
 <meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#222223" media="(prefers-color-scheme: dark)">
-<script>document.documentElement.dataset.theme = localStorage.getItem('reelwire.theme') || ''; // before anything is drawn, see src/ui/shell/theme.ts</script>
+<script>
+// Before anything is drawn, see src/ui/shell/theme.ts. Where cookies are blocked, reading this throws, and nothing else would start either.
+try { document.documentElement.dataset.theme = localStorage.getItem('reelwire.theme') || ''; } catch { addEventListener('DOMContentLoaded', () => { document.querySelector('#root main').hidden = false; }); }
+</script>
 <title>Reelwire · Browser Video Editor</title>
 <meta property="og:title" content="Reelwire · Browser Video Editor">
 <meta property="og:description" content="Cut, caption and export video in your browser. Your footage stays on your device.">
@@ -14,5 +17,5 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
-<body><div id="root"></div><script type="module" src="/src/ui/main.tsx"></script></body>
+<body><div id="root"><main class="plain-page" hidden><h1>Reelwire cannot run here</h1><p>It has no place to keep your files. Allow cookies for this address, then reload the page.</p></main></div><script type="module" src="/src/ui/main.tsx"></script></body>
 </html>

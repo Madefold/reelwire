@@ -47,7 +47,7 @@ export class Compositor {
   constructor(canvas: OffscreenCanvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('This browser has no WebGL2, which the preview needs');
+    if (!gl) throw new Error('This browser cannot draw the picture. Open Reelwire in the newest Chrome, Edge or Firefox.');
     this.gl = gl; gl.bindVertexArray(gl.createVertexArray()); gl.enable(gl.BLEND); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
   resize(w: number, h: number) { if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; for (const t of this.free) { this.gl.deleteTexture(t.tex); this.gl.deleteFramebuffer(t.fbo); } this.free = []; } }

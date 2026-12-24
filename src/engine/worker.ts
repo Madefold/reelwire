@@ -5,6 +5,7 @@ import { merge, type Range } from '../core/ranges.ts';
 import { loudnessOf } from '../core/sound.ts';
 import { projectFrames, type Clip, type Media, type Project, type ShaderDef } from '../core/types.ts';
 import { remover } from './clean/cleaner.ts';
+import { cannotPlay, withoutSound } from './codecs.ts';
 import { exportVideo, type ExportOptions } from './export.ts';
 import { measure, type Measured } from './measure.ts';
 import { AudioReader, GLANCE, MediaPool, openFile, type Small } from './media.ts';
@@ -132,12 +133,12 @@ const api = {
     let o; try { o = await openFile(f); } catch { throw new Error(`"${name}" is not a video, sound or picture this browser can read`); }
     const { video, audio, input } = o;
     try {
-      if (video && !(await video.canDecode())) throw new Error(`"${name}" uses ${video.codec ?? 'a codec'}, which this browser cannot play. Convert it to H.264 MP4 first.`);
+      if (video && !(await video.canDecode())) throw new Error(cannotPlay(name, video.codec, 'H.264 MP4'));
       if (!video && !audio) throw new Error(`"${name}" has no picture or sound`);
-      const heard = !!audio && (await audio.canDecode()), sound = audio?.codec?.toUpperCase() ?? 'a codec';
-      if (!video) { if (!heard) throw new Error(`"${name}" uses ${sound}, which this browser cannot play. Convert it to MP3 or WAV first.`); return { name, kind: 'audio', duration: await audio!.computeDuration() }; }
+      const heard = !!audio && (await audio.canDecode());
+      if (!video) { if (!heard) throw new Error(cannotPlay(name, audio?.codec, 'MP3 or WAV')); return { name, kind: 'audio', duration: await audio!.computeDuration() }; }
       const st = await video.computePacketStats(120), fps = st.averagePacketRate, best = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60].sort((a, b) => Math.abs(a - fps) - Math.abs(b - fps))[0], near = Math.abs(best - fps) < 0.02 * best ? best : fps;
-      return { name, kind: 'video', duration: await video.computeDuration(), width: video.displayWidth, height: video.displayHeight, fps: Math.round(near * 1000) / 1000, hasAudio: heard, ...(audio && !heard ? { note: `The sound of "${name}" uses ${sound}, which this browser cannot play, so the video has no sound here.` } : {}) };
+      return { name, kind: 'video', duration: await video.computeDuration(), width: video.displayWidth, height: video.displayHeight, fps: Math.round(near * 1000) / 1000, hasAudio: heard, ...(audio && !heard ? { note: withoutSound(name, audio.codec) } : {}) };
     } finally { input.dispose(); }
   },
   /**

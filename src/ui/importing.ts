@@ -38,7 +38,7 @@ export async function addFiles(ed: Editor, files: Incoming[], o: Placing = {}): 
         if (ed.history !== here) break; // Another project was opened while this file was being read.
         const lost = ed.project.media.find(m => ed.missing.has(m.id) && m.name === name && Math.abs(m.duration - info.duration) < 0.2), m: Media = lost ?? { ...info, id: storedId ?? newFileId(), stored: '' }; if (!lost) m.stored = m.id;
         ed.give(m, file); added.push(m);
-        if (!storedId || lost) void store.storeMedia(m.id, file).catch(() => ed.toast(`There is not enough browser storage to keep "${name}". It works now, but you will need to import it again after a reload.`, true));
+        if (!storedId || lost) void store.storeMedia(m.id, file).catch((e: Error) => ed.toast(`${e.name === 'QuotaExceededError' ? 'There is not enough browser storage to keep' : 'This browser could not keep'} "${name}". It works now, but you will need to import it again after a reload.`, true));
         if (lost) { void ed.view.call('project', ed.project, ed.frame); ed.emit(); continue; }
         const add: Op = { op: 'addMedia', media: m }, label = `Import ${name}`; if (note) ed.toast(note);
         if (!(o.place ?? empty)) { ed.run([add], label, o.by); continue; }

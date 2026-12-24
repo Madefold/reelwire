@@ -1,3 +1,4 @@
+import { cannotPlay } from '../src/engine/codecs.ts';
 import { dither } from '../src/engine/dither.ts';
 import { describe, expect, it } from 'vitest';
 import { retime, fitWords, formatSrt, parseSrt } from '../src/core/captions.ts';
@@ -110,4 +111,9 @@ it('inserts at an exact frame, preserving source speed, gaps and other tracks', 
 it('dither is too quiet to hear, repeatable, and leaves silence alone', () => {
   const make = () => Float32Array.from({ length: 4000 }, (_, i) => (i < 1000 ? 0 : Math.sin(i / 9) * 0.5)), a = make(), b = make(), c = make(), plain = make();
   dither(a, 7); dither(b, 7); dither(c, 8); expect(a).toEqual(b); expect(a).not.toEqual(c); expect(a.slice(0, 1000).every(v => v === 0)).toBe(true); expect(a.every((v, i) => Math.abs(v - plain[i]) <= 1.01 / 32768)).toBe(true);
+});
+
+it('a file the browser cannot play comes with a way out', () => {
+  expect(cannotPlay('a.mov', 'hevc', 'H.264 MP4')).toBe('"a.mov" uses HEVC, which this browser cannot play. Convert it to H.264 MP4 first.');
+  expect(cannotPlay('a.mp4', 'avc', 'H.264 MP4')).toBe('"a.mp4" uses H.264, which this browser cannot play. Open Reelwire in Chrome or Edge instead.');
 });

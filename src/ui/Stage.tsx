@@ -15,7 +15,7 @@ export function Stage() {
 
   useEffect(() => {
     // The canvas is handed to the worker once and lives as long as the page.
-    const c = document.createElement('canvas'); c.setAttribute('aria-label', 'Video preview'); c.setAttribute('role', 'img'); holder.current!.append(c); void ed.view.attach(c.transferControlToOffscreen()); return () => c.remove();
+    const c = document.createElement('canvas'); c.setAttribute('aria-label', 'Video preview'); c.setAttribute('role', 'img'); holder.current!.append(c); ed.view.attach(c.transferControlToOffscreen()).catch((e: Error) => ed.toast(e.message, true)); return () => c.remove();
   }, []);
   useEffect(() => {
     const f = () => { const r = wrap.current!.getBoundingClientRect(), k = Math.min(r.width / p.width, r.height / p.height); setSize({ w: Math.max(2, Math.floor(p.width * k)), h: Math.max(2, Math.floor(p.height * k)) }); };
