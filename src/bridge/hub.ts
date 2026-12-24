@@ -12,7 +12,7 @@ import { runAgent } from './run.ts';
 export const VERSION = '0.1.0';
 export const PORT = Number(process.env.REELWIRE_PORT || 4717);
 export const HOME = process.env.REELWIRE_HOME || join(homedir(), '.reelwire');
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.json': 'application/json', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.m4v': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.m4v': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };
 const MEDIA = /\.(mp4|m4v|mov|webm|mkv|mp3|wav|m4a|aac|flac|ogg|opus|png|jpe?g|webp|gif|avif|svg|bmp|hei[cf]|srt|vtt)$/i;
 const EXPORTS = ['.mp4', '.webm', '.gif', '.mp3', '.wav'];
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) });
@@ -74,7 +74,7 @@ export function startHub(o: HubOptions): Promise<Hub> {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, base).end(); return; }
     let decoded: string; try { decoded = decodeURIComponent(url.pathname); } catch { res.writeHead(400, base).end('Bad path'); return; }
     let f = normalize(join(o.web, decoded)); if (f !== o.web && !f.startsWith(o.web + sep)) { res.writeHead(403, base).end(); return; }
-    if (!existsSync(f) || statSync(f).isDirectory()) f = join(o.web, 'index.html');
+    if (!existsSync(f) || statSync(f).isDirectory()) { if (url.pathname.startsWith('/assets/')) { res.writeHead(404, base).end(); return; } f = join(o.web, 'index.html'); } // A part of another version must not get the page instead.
     if (!existsSync(f)) { res.writeHead(500, base).end('The editor has not been built. Run: npm run build'); return; }
     res.writeHead(200, { ...base, 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream', 'Cache-Control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }); createReadStream(f).pipe(res);
   }
