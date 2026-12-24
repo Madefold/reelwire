@@ -45,6 +45,8 @@ describe('captions on the timeline', () => {
   });
   it('go where they belong when the shape changes, unless somebody moved them', () => {
     const tall: Op = { op: 'setProject', width: 1080, height: 1920 }, wide: Op = { op: 'setProject', width: 1920, height: 1080 }, id = caps(made)[0].id, q = run(made, tall); expect(caps(q).map(c => c.y)).toEqual([0.22, 0.22, 0.22]); expect(caps(run(q, wide))[0].y).toBe(0.34);
+    // The lines get narrower too, so that they end before the buttons on the right. A width somebody chose stays.
+    const width = (p: Project) => caps(p)[0].text!.maxWidth; expect([made, q, run(q, wide), run(made, { op: 'updateClips', clips: [id], set: { text: { maxWidth: 0.9 } } }, tall)].map(width)).toEqual([0.8, 0.74, 0.8, 0.9]); expect(width(run(base(), tall, { op: 'addCaptions', words: speak('one two') }))).toBe(0.74);
     const film = run(made, { op: 'updateClips', clips: [id], set: { textStyle: 'caption-film' } }, tall); expect(clip(film, id).y).toBe(0.22); expect(clip(run(film, wide), id).y).toBe(0.39);
     expect(clip(run(made, { op: 'updateClips', clips: [id], set: { y: -0.1 } }, tall), id).y).toBe(-0.1); expect(clip(run(made, { op: 'setKeyframes', clip: id, prop: 'y', keys: [{ t: 0, v: 0.34 }, { t: 0.5, v: 0 }] }, tall), id).y).toBe(0.34);
     const name = run(made, { op: 'addClip', id: 'name', type: 'text', textStyle: 'lower-third', text: 'Asha', at: 0, duration: 2 }, tall); expect(clip(name, 'name').y).toBe(0.1);

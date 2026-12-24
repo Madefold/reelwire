@@ -1,5 +1,5 @@
 import { cuesFromWords, parseSrt, retime, type Cue } from './captions.ts';
-import { LOW } from './cover.ts';
+import { LOW, WIDE } from './cover.ts';
 import { EASES, LIMITS, checkFields, checkMedia, checkParams, checkSettings, checkShader, checkText, checkWords, color, fail, ids, num, oneOf, OpError } from './checks.ts';
 import { follow } from './follow.ts';
 import { ANIMATIONS, TEXT_STYLES, findShader, type TextStyle } from './registry.ts';
@@ -155,12 +155,13 @@ function addTrack(p: Project, kind: Track['kind'], id = newId(kind === 'audio' ?
 
 export function defaultParams(def: ShaderDef): Record<string, ParamValue> { return Object.fromEntries(def.params.map(q => [q.name, q.default])); }
 
-/** Where a style puts its text. */
-const spot = (p: Project, s: TextStyle) => (p.height > p.width * 1.2 ? Math.min(s.y!, s.words ? LOW.captions : LOW.text) : s.y!);
+/** Where a style puts its text, and how wide its lines may be. In a tall video both keep clear of what the apps show there. */
+const tall = (p: Project) => p.height > p.width * 1.2, spot = (p: Project, s: TextStyle) => (tall(p) ? Math.min(s.y!, s.words ? LOW.captions : LOW.text) : s.y!);
+const wide = (p: Project, s: TextStyle) => { const w = s.text.maxWidth ?? DEFAULT_TEXT.maxWidth; return s.words && tall(p) ? Math.min(w, WIDE) : w; };
 /** Text that is still where its style put it goes where that style puts it in the new shape. */
 function settle(p: Project, q: Project, c: Clip): Clip {
-  const all = c.text && !c.keyframes.y ? TEXT_STYLES.filter(s => s.y !== undefined && spot(p, s) === c.y) : []; if (!all.length) return c;
-  const own = all.find(s => Object.entries(s.text).every(([k, v]) => c.text![k as keyof TextProps] === v)) ?? all[0]; return { ...c, y: spot(q, own) };
+  const t = c.text, all = t && !c.keyframes.y ? TEXT_STYLES.filter(s => s.y !== undefined && spot(p, s) === c.y) : []; if (!t || !all.length) return c;
+  const own = all.find(s => Object.entries(s.text).every(([k, v]) => k === 'maxWidth' || t[k as keyof TextProps] === v)) ?? all[0]; return { ...c, y: spot(q, own), ...(t.maxWidth === wide(p, own) ? { text: { ...t, maxWidth: wide(q, own) } } : {}) };
 }
 function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   const c = { ...clip };
@@ -188,7 +189,7 @@ function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
     if (c.type !== 'text') fail(`"${c.id}" is a ${c.type} clip and has no text`);
     const style = s.textStyle === undefined ? undefined : TEXT_STYLES.find(x => x.id === s.textStyle) ?? fail(`No text style "${s.textStyle}". Available: ${TEXT_STYLES.map(x => x.id).join(', ')}`);
     const patch = typeof s.text === 'string' ? { content: s.text } : s.text ?? {}; checkText(patch);
-    const base = style ? { ...DEFAULT_TEXT, content: c.text!.content, ...style.text } : c.text!;
+    const base = style ? { ...DEFAULT_TEXT, content: c.text!.content, ...style.text, maxWidth: wide(p, style) } : c.text!;
     c.text = { ...base, ...patch };
     // Text that was moved by hand stays where it is.
     if (style?.y !== undefined && s.y === undefined && (!c.y || TEXT_STYLES.some(x => x.y !== undefined && [x.y, spot(p, x)].includes(c.y)))) c.y = spot(p, style);
