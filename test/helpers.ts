@@ -11,3 +11,5 @@ export const main = (p: Project) => p.tracks[0].clips.map(c => [c.id, c.start / 
 export const clip = (p: Project, id: string) => findClip(p, id)!.clip;
 /** What every project must be after any edit: whole frames, no overlaps, nothing past the end of its file. */
 export const sane = (p: Project) => { for (const t of p.tracks) t.clips.forEach((c, i) => { expect(c.duration).toBeGreaterThan(0); expect(Number.isInteger(c.start) && Number.isInteger(c.duration)).toBe(true); if (i) expect(c.start).toBeGreaterThanOrEqual(clipEnd(t.clips[i - 1])); const m = p.media.find(x => x.id === c.mediaId); if (m && m.kind !== 'image') expect(c.in + (c.duration / p.fps) * c.speed).toBeLessThanOrEqual(m.duration + 1 / p.fps); }); };
+/** The same row of numbers each time, between -1 and 1. */
+export const noise = (n: number, seed = 1) => { let s = seed; return Float32Array.from({ length: n }, () => ((s = (s * 48271) % 2147483647) / 2147483647) * 2 - 1); };

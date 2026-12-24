@@ -85,9 +85,18 @@ const known = new WeakMap<Float32Array, Sound>();
 type Sound = 'voice' | 'music' | 'effect';
 /** People pause while they speak. Music fills its quiet moments. */
 export function sounds(levels: Float32Array): Sound { let s = known.get(levels); if (!s) known.set(levels, (s = listenTo(levels))); return s; }
+const averages = (levels: Float32Array) => { const rms: number[] = []; for (let i = 1; i < levels.length; i += 2) rms.push(levels[i]); return rms; };
+/** Softer than this is a pause. */
+const pauseBelow = (rms: number[]) => at([...rms].sort((a, b) => a - b), 0.9) / 16;
+/** When something can be heard, in seconds. For voices that is when somebody speaks. */
+export function speaking(levels: Float32Array): Range[] {
+  const rms = averages(levels), limit = pauseBelow(rms), out: Range[] = []; let from = -1;
+  for (let i = 0; i <= rms.length; i++) { const on = i < rms.length && rms[i] >= limit; if (on && from < 0) from = i; if (!on && from >= 0) { out.push([from / 100, i / 100]); from = -1; } }
+  return merge(out, 0.2).filter(([a, b]) => b - a >= 0.15);
+}
 function listenTo(levels: Float32Array): Sound {
-  const rms: number[] = []; for (let i = 1; i < levels.length; i += 2) rms.push(levels[i]); if (rms.length < 150) return 'effect';
-  const limit = at([...rms].sort((a, b) => a - b), 0.9) / 16; let a = 0, z = rms.length; while (a < z && rms[a] < limit) a++; while (z > a && rms[z - 1] < limit) z--;
+  const rms = averages(levels); if (rms.length < 150) return 'effect';
+  const limit = pauseBelow(rms); let a = 0, z = rms.length; while (a < z && rms[a] < limit) a++; while (z > a && rms[z - 1] < limit) z--;
   let run = 0, rest = 0; for (let i = a; i < z; i++) { const soft = (rms[i - 1] ?? 0) + rms[i] + (rms[i + 1] ?? 0) < 3 * limit; if (soft) run++; if (!soft || i === z - 1) { if (run >= 20) rest += run; run = 0; } }
   return rest > 0.17 * (z - a) && beat(rms.slice(a, z)) < 0.7 ? 'voice' : z - a < 300 ? 'effect' : 'music';
 }

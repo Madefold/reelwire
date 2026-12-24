@@ -22,10 +22,10 @@ export const oneOf = <T extends string>(v: unknown, name: string, list: readonly
 export const ids = (v: unknown, op: string): string[] => (Array.isArray(v) && v.length && v.every(x => typeof x === 'string') ? [...new Set(v as string[])] : fail(`${op} needs at least one clip id, as clips:["id"]`));
 
 /** What each animatable setting may be, whether it is set once or by keyframes. */
-export const LIMITS = { x: [-3, 3], y: [-3, 3], scale: [0, 20], rotation: [-3600, 3600], opacity: [0, 1], volume: [0, 4] } as const satisfies Partial<Record<keyof Clip, readonly [number, number]>>;
+export const LIMITS = { x: [-3, 3], y: [-3, 3], scale: [0, 20], rotation: [-3600, 3600], opacity: [0, 1], volume: [0, 10] } as const satisfies Partial<Record<keyof Clip, readonly [number, number]>>;
 export const EASES: readonly Ease[] = ['linear', 'in', 'out', 'inOut', 'back', 'hold'];
 
-const SETTINGS = 'name media in speed keepPitch volume fadeIn fadeOut x y scale rotation opacity fit blend text textStyle generator animIn animOut';
+const SETTINGS = 'name media in speed keepPitch volume duck clean fadeIn fadeOut x y scale rotation opacity fit blend text textStyle generator animIn animOut';
 export const FIELDS: Record<Op['op'], string> = {
   addClip: `id type track at duration out insert words ${SETTINGS}`, updateClips: 'clips set', moveClip: 'clip at track insert', moveClips: 'moves', inStep: 'ops', trimClip: 'clip start end ripple', split: 'at clips', deleteClips: 'clips ripple', duplicateClips: 'clips at', pasteClips: 'clips at fps',
   cutRanges: 'ranges through', moveRange: 'from to at through', closeGaps: 'track', addTrack: 'kind id name', updateTrack: 'track name muted hidden position', deleteTrack: 'track', setTransition: 'clip type duration params', addEffect: 'clips type id params enabled', updateEffect: 'clip effect params enabled',

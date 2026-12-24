@@ -8,8 +8,8 @@ function clipLine(p: Project, c: Clip): string {
   if (c.mediaId) bits.push(`media=${c.mediaId} source=${s(c.in)}-${s(c.in + (c.duration / p.fps) * c.speed)}s`);
   if (c.text) bits.push(`"${c.text.content.replace(/\n/g, '\\n').slice(0, 80)}" font=${c.text.font} size=${c.text.size} color=${c.text.color}`);
   if (c.generator) bits.push(`generator=${c.generator.type}${Object.keys(c.generator.params).length ? JSON.stringify(c.generator.params) : ''}`);
-  const base = { speed: 1, volume: 1, fadeIn: 0, fadeOut: 0, x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'contain', blend: 'normal' } as const;
-  for (const [k, v] of Object.entries(base)) if (c[k as keyof Clip] !== v) bits.push(`${k}=${c[k as keyof Clip]}`);
+  const base = { speed: 1, volume: 1, duck: 0, clean: 0, fadeIn: 0, fadeOut: 0, x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'contain', blend: 'normal' } as const;
+  for (const [k, v] of Object.entries(base)) if ((c[k as keyof Clip] ?? v) !== v) bits.push(`${k}=${c[k as keyof Clip]}`);
   if (c.transition) bits.push(`transition=${c.transition.type}(${c.transition.duration}s)`);
   if (c.animIn) bits.push(`in=${c.animIn.type}(${c.animIn.duration}s)`);
   if (c.animOut) bits.push(`out=${c.animOut.type}(${c.animOut.duration}s)`);

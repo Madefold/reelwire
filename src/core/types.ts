@@ -14,6 +14,8 @@ export interface Media {
   hasAudio?: boolean;
   /** File name in the browser's private storage, or null when it could not be saved. */
   stored: string | null;
+  /** When somebody speaks in it. Only the engine gets this, in place of the words. It is never saved. */
+  talk?: [number, number][];
   /** What is said in it, timed in seconds of the file. Only the parts in `heard` were listened to. */
   words?: Word[];
   heard?: [number, number][];
@@ -73,6 +75,10 @@ export interface Clip {
   /** Voices keep their pitch at other speeds. Only stored when that is switched off. */
   keepPitch?: false;
   volume: number;
+  /** How many decibels it steps back while somebody speaks in other clips. */
+  duck?: number;
+  /** How much of its background noise is taken away, from 0 to 1. */
+  clean?: number;
   fadeIn: number;
   fadeOut: number;
   /** Offset of the centre from the canvas centre, as a fraction of canvas width and height. */

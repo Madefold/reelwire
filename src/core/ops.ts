@@ -12,7 +12,7 @@ export { OpError };
 
 /** Everything that can happen to a project. Times are seconds. The interface and the agents use exactly these. */
 export interface ClipSettings {
-  name?: string; media?: string; in?: number; speed?: number; keepPitch?: boolean; volume?: number; fadeIn?: number; fadeOut?: number;
+  name?: string; media?: string; in?: number; speed?: number; keepPitch?: boolean; volume?: number; duck?: number | null; clean?: number | null; fadeIn?: number; fadeOut?: number;
   x?: number; y?: number; scale?: number; rotation?: number; opacity?: number; fit?: Fit; blend?: Blend;
   text?: Partial<TextProps> | string; textStyle?: string;
   generator?: { type?: string; params?: Record<string, ParamValue> };
@@ -159,6 +159,7 @@ const spot = (p: Project, s: TextStyle) => (s.words && p.height > p.width * 1.2 
 function applySettings(p: Project, clip: Clip, s: ClipSettings): Clip {
   const c = { ...clip };
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) if (s[k] !== undefined) c[k] = num(s[k], k, ...LIMITS[k]);
+  for (const [k, most] of [['duck', 40], ['clean', 1]] as const) if (s[k] !== undefined) { if (s[k]) c[k] = num(s[k], k, 0, most); else delete c[k]; }
   if (s.fadeIn !== undefined) c.fadeIn = num(s.fadeIn, 'fadeIn', 0, 60);
   if (s.fadeOut !== undefined) c.fadeOut = num(s.fadeOut, 'fadeOut', 0, 60);
   if (s.fit !== undefined) c.fit = oneOf(s.fit, 'fit', ['contain', 'cover', 'blur', 'none']);
