@@ -21,7 +21,7 @@ export interface Made { name: string; url: string; result: ExportResult }
 export interface Job { id: number; kind: 'export' | 'transcribe' | 'faces' | 'short' | 'backup'; label: string; done: number; /** What is going on now, when it has several steps. */ doing?: string; note?: string; /** What it works on, for whoever shows it. */ about?: string; /** It goes on when another project is opened. */ stays?: boolean; state: 'running' | 'done' | 'failed'; promise: Promise<string>; result?: string; made?: Made; /** The person has been told how it ended. */ seen?: boolean; startedAt: number; cancel?: () => void }
 export type SideTab = 'adjust' | 'agent' | 'review' | 'history';
 export type LibTab = 'media' | 'script' | 'shorts' | 'text' | 'transitions' | 'effects' | 'captions';
-export type Dialog = 'projects' | 'export' | 'record' | 'connect' | 'keys' | 'watch' | null;
+export type Dialog = 'projects' | 'export' | 'record' | 'connect' | 'help' | 'keys' | 'watch' | null;
 
 /** All editor state outside React. Components read slices of it with useEd. */
 export class Editor {

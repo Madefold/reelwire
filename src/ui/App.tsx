@@ -1,25 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { bring, dragging } from './actions.ts';
-import { HOSTED, NAMES, agent } from './agent/link.ts';
-import { Ask, Copy, IconButton, Modal } from './controls.tsx';
+import { Connect } from './agent/Connect.tsx';
+import { agent } from './agent/link.ts';
+import { Ask } from './controls.tsx';
 import { ed, useEd } from './editor.ts';
 import { Export, Watch } from './Export.tsx';
-import { busy, lastExport } from './exporting.ts';
+import { busy } from './exporting.ts';
+import { Help } from './help/Help.tsx';
 import { Icon } from './icons.tsx';
-import { byKeyboard, nice } from './keys.ts';
+import { byKeyboard } from './keys.ts';
 import { Library } from './Library.tsx';
 import { Projects } from './projects/Projects.tsx';
 import { Record } from './record/Record.tsx';
 import { recorder } from './record/recorder.ts';
 import { script } from './script/state.ts';
-import { back } from './shorts/shorts.ts';
-import { useSource } from './shorts/Shorts.tsx';
+import { TopBar } from './shell/TopBar.tsx';
 import { Side } from './Side.tsx';
 import { Stage } from './Stage.tsx';
 import { clipsIn, onCopy, paste, toCut, trimTo } from './timeline/clips.ts';
 import { Timeline } from './timeline/Timeline.tsx';
 
-const START = import.meta.env.VITE_START_COMMAND ?? 'npm start';
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'color', 'checkbox'].includes((t as HTMLInputElement).type)));
 
 export function App() {
@@ -34,7 +34,7 @@ export function App() {
       if (mod && c === 'z') { if (k.shiftKey) ed.redo(); else ed.undo(); } else if (mod && c === 'y') ed.redo(); else if (mod && c === 'd') ed.duplicate(ed.selection); else if (mod && c === 'a') ed.select(ed.project.tracks.flatMap(t => t.clips.map(x => x.id))); else if (mod && c === 'e') ed.set({ dialog: 'export' }); else if (mod || k.altKey) hit = false;
       else if (k.key === ' ' || c === 'k') { if (!k.repeat) ed.toggle(); } else if (c === 's') ed.split(); else if (c === 'q') trimTo('start'); else if (c === 'w') trimTo('end'); else if (c === 'delete' || c === 'backspace') { if (!ed.selection.length && ed.lib === 'script' && script.runs.length && !script.tidy) script.remove(); else ed.remove(k.shiftKey); } else if (range) hit = false;
       else if (c === 'arrowleft') ed.seek(ed.frame - (k.shiftKey ? fps : 1)); else if (c === 'arrowright') ed.seek(ed.frame + (k.shiftKey ? fps : 1)); else if (c === 'arrowup') toCut(-1); else if (c === 'arrowdown') toCut(1); else if (c === 'j') ed.seek(ed.frame - fps * 5); else if (c === 'l') ed.seek(ed.frame + fps * 5); else if (c === 'home') ed.seek(0); else if (c === 'end') ed.seek(ed.length - 1);
-      else if (c === 'm') { ed.setMagnet(!ed.magnet); ed.toast(ed.magnet ? 'The main track closes its gaps again.' : 'The main track now keeps gaps. Press M to switch back.'); } else if (c === 'n') { ed.set({ snap: !ed.snap }); ed.toast(ed.snap ? 'Clips snap to edges again.' : 'Clips no longer snap to edges. Press N to switch back.'); } else if (c === 'z' && k.shiftKey) zoom('fit'); else if (c === '+' || c === '=') zoom('in'); else if (c === '-') zoom('out'); else if (c === 'escape') ed.select([]); else if (c === '/') document.getElementById('prompt')?.focus(); else if (c === '?') ed.set({ dialog: 'keys' }); else if (c === 'r') ed.set({ dialog: 'record' }); else if (c === 'f') document.querySelector<HTMLButtonElement>('.transport [aria-label="Full screen"]')?.click(); else hit = false;
+      else if (c === 'm') { ed.setMagnet(!ed.magnet); ed.toast(ed.magnet ? 'The main track closes its gaps again.' : 'The main track now keeps gaps. Press M to switch back.'); } else if (c === 'n') { ed.set({ snap: !ed.snap }); ed.toast(ed.snap ? 'Clips snap to edges again.' : 'Clips no longer snap to edges. Press N to switch back.'); } else if (c === 'z' && k.shiftKey) zoom('fit'); else if (c === '+' || c === '=') zoom('in'); else if (c === '-') zoom('out'); else if (c === 'escape') ed.select([]); else if (c === '/') document.getElementById('prompt')?.focus(); else if (c === '?') ed.set({ dialog: 'help' }); else if (c === 'r') ed.set({ dialog: 'record' }); else if (c === 'f') document.querySelector<HTMLButtonElement>('.transport [aria-label="Full screen"]')?.click(); else hit = false;
       if (hit) k.preventDefault();
     };
     const open = () => !!document.querySelector('dialog[open]');
@@ -54,53 +54,7 @@ export function App() {
       <div className="divider" onPointerDown={resize} title="Drag to resize the timeline" /><Timeline />
       {over && <div className="dropping"><b>Drop to import</b><span>Drop on the timeline to place it there</span></div>}
       <div className="toasts" role="status">{e.toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><span>{t.text}</span>{t.action && <button type="button" className="act" onClick={() => { t.action!.run(); e.dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Dismiss" onClick={() => e.dismiss(t.id)}><Icon name="close" size={13} /></button></div>)}</div>
-      {e.dialog === 'projects' && <Projects />}{e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{e.dialog === 'keys' && <Keys />}{e.question && <Ask key={e.question.title} q={e.question} />}
+      {e.dialog === 'projects' && <Projects />}{e.dialog === 'export' && <Export />}{e.dialog === 'watch' && <Watch />}{(e.dialog === 'record' || recorder.busy) && <Record />}{e.dialog === 'connect' && <Connect />}{(e.dialog === 'help' || e.dialog === 'keys') && <Help />}{e.question && <Ask key={e.question.title} q={e.question} />}
     </div>
   );
 }
-
-function TopBar() {
-  const e = useEd(), on = agent.state === 'on', n = agent.agents.length, h = e.history, last = lastExport(), job = last?.state === 'running' ? last : undefined;
-  return (
-    <header className="top">
-      <span className="brand"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="22" height="22" />Reelwire</span>
-      <Path />
-      <span className="grow" />
-      <IconButton icon="undo" label={h.past.length ? `Undo: ${h.past.at(-1)!.label}` : 'Undo'} keys="Ctrl+Z" disabled={!h.past.length} onClick={() => e.undo()} /><IconButton icon="redo" label={h.future.length ? `Redo: ${h.future.at(-1)!.label}` : 'Redo'} keys="Ctrl+Shift+Z" disabled={!h.future.length} onClick={() => e.redo()} />
-      <button type="button" className={`status ${on ? (agent.run || n || agent.working ? 'live' : 'ready') : 'off'}`} onClick={() => e.set({ dialog: 'connect' })}><i />{!on ? 'Connect agents' : agent.run ? `${NAMES[agent.provider]} is working` : n ? `${agent.agents[0].name} connected` : agent.providers?.[agent.provider].installed ? `${NAMES[agent.provider]} ready` : 'Connect agents'}</button>
-      <button type="button" className="btn primary" disabled={!e.length} onClick={() => e.set({ dialog: 'export' })}><Icon name="export" />{job ? `${Math.round(job.done * 100)}%` : 'Export'}</button>
-    </header>
-  );
-}
-/** Where this project belongs, and its name. */
-function Path() {
-  const e = useEd(), [name, set] = useState(e.project.name), source = useSource();
-  useEffect(() => set(e.project.name), [e.project.name]);
-  return <nav className="path" aria-label="Project"><button type="button" title="All your projects" onClick={() => e.set({ dialog: 'projects' })}><Icon name="folder" /><span>Projects</span></button><i>/</i>
-    {source && <><button type="button" className="of" aria-label={`Back to ${source.name}`} title={`Back to ${source.name}`} onClick={() => void back()}><span>{source.name}</span></button><i>/</i></>}
-    <input aria-label="Project name" value={name} size={Math.max(8, Math.min(34, name.length))} onChange={x => set(x.target.value)} onBlur={() => { if (name.trim() && name !== e.project.name) e.do([{ op: 'setProject', name: name.trim() }], 'Rename project'); else set(e.project.name); }} onKeyDown={x => { if (x.key === 'Enter') x.currentTarget.blur(); }} /></nav>;
-}
-
-/** A hosted page has to be let in from the visitor's side, by them starting Reelwire for this address. */
-function Remote() {
-  const [asked, ask] = useState(false);
-  return <><p>Editing works here without any setup. To let Claude Code or Codex edit too, start Reelwire on the computer where they are installed.</p>
-    <h3>1. In the Reelwire folder, run</h3><Copy text={`${START} -- --site ${location.origin}${location.pathname}`} /><p>Only do this for a site you trust: it will be able to use your Claude Code and Codex.</p>
-    <h3>2. Connect this page</h3><p>If Chrome asks to let this site reach apps on this device, choose Allow.</p>
-    <button type="button" className="btn" onClick={() => { ask(true); agent.connect(); }}>Connect to this computer</button>{asked && <p className="waiting"><i />Waiting for Reelwire. This page connects by itself.</p>}</>;
-}
-function Connect() {
-  const e = useEd(), on = agent.state === 'on', cmd = agent.command.map(s => (/[^\w@%+=:,./-]/.test(s) ? `'${s}'` : s)).join(' ');
-  return (
-    <Modal title="Work with an agent" onClose={() => e.set({ dialog: null })} wide>
-      {!on && HOSTED ? <Remote /> : !on ? <><p>Agents reach the editor through Reelwire running on your computer. In the Reelwire folder, run this and open the address it prints:</p><Copy text={START} /><p className="waiting"><i />Waiting for Reelwire. This page connects by itself.</p></>
-        : <><p className="linked"><Icon name="check" />Reelwire is running on this computer. {agent.providers && (agent.providers.claude.installed || agent.providers.codex.installed) ? 'You can already ask for edits in the Agent panel on the right.' : ''}</p>
-          <h3>Use it from your own terminal too</h3><p>Add Reelwire once, then any new session can open this editor and work in it.</p>
-          <div className="providers">{(['claude', 'codex'] as const).map(k => { const i = agent.providers?.[k]; return <div key={k}><h4>{NAMES[k]}</h4>{!i?.installed ? <p>Not installed on this computer. <a href={k === 'claude' ? 'https://code.claude.com/docs/en/setup' : 'https://developers.openai.com/codex/cli'} target="_blank" rel="noreferrer">How to install it</a></p> : i.added ? <p className="linked"><Icon name="check" />Added. Start a new session to use it.</p> : <button type="button" className="btn" disabled={agent.adding === k} onClick={() => agent.add(k)}>{agent.adding === k ? 'Adding' : `Add to ${NAMES[k]}`}</button>}<details><summary>Or run it yourself</summary><Copy text={k === 'claude' ? `claude mcp add --scope user reelwire -- ${cmd}` : `codex mcp add reelwire -- ${cmd}`} /></details></div>; })}</div>
-          <h3>Then try</h3><Copy text="Open Reelwire, import the newest video from ~/Videos and cut the silent parts" />
-          {agent.agents.length > 0 && <p className="linked"><Icon name="check" />Connected now: {agent.agents.map(a => a.name).join(', ')}</p>}</>}
-    </Modal>
-  );
-}
-const KEYS: [string, string][] = [['Space or K', 'Play or pause'], ['J, L', 'Five seconds back or on'], ['Left, Right', 'One frame'], ['Shift + Left, Right', 'One second'], ['Up, Down', 'Previous or next cut'], ['Home, End', 'Start or end'], ['S', 'Split at the orange line'], ['Q, W', 'Cut the start or the end away'], ['Ctrl + C, X, V', 'Copy, cut, paste clips'], ['Delete', 'Delete the selected clips'], ['Shift + Delete', 'Delete and leave a gap'], ['Ctrl + D', 'Duplicate'], ['R', 'Record'], ['Ctrl + A', 'Select everything'], ['Ctrl + Z, Ctrl + Shift + Z', 'Undo, redo'], ['M', 'Main track closes its gaps'], ['N', 'Snap to edges'], ['+, -, Shift + Z', 'Zoom in, out, fit'], ['Ctrl + wheel', 'Zoom at the pointer'], ['Alt while dragging', 'Do not snap'], ['F', 'Full screen'], ['/', 'Write to Claude Code or Codex'], ['Ctrl + E', 'Export']];
-function Keys() { const e = useEd(); return <Modal title="Keys" onClose={() => e.set({ dialog: null })} wide><dl className="shortcuts all">{KEYS.map(([k, v]) => <div key={k}><dt>{nice(k)}</dt><dd>{v}</dd></div>)}</dl></Modal>; }
