@@ -59,10 +59,10 @@ await test('help offers the app when the browser does', async () => {
 });
 await test('a file that is opened with the app is imported', async () => {
   const q = await x.ctx.newPage(); await q.addInitScript(() => Object.defineProperty(window, 'launchQueue', { value: { setConsumer: f => { window.launch = f; } } })); await q.goto(`${x.url}/?debug`); await q.waitForFunction(() => window.launch); const wav = readFileSync('e2e/media/low.wav').toString('base64');
-  await q.evaluate(async b => { const file = new File([await (await fetch(`data:audio/wav;base64,${b}`)).blob()], 'low.wav', { type: 'audio/wav' }); await window.launch({ files: [{ getFile: async () => file }] }); }, wav); await q.waitForFunction(() => ed.project.media.length === 1 && ed.length > 0); await q.close();
+  await q.evaluate(async b => { const file = new File([await (await fetch(`data:audio/wav;base64,${b}`)).blob()], 'low.wav', { type: 'audio/wav' }); await window.launch({ files: [{ getFile: async () => file }] }); }, wav); await q.waitForFunction(() => ed.project.media.length === 1 && ed.length > 0); await q.evaluate(() => ed.save()); await q.close();
 });
 await test('the copy on this computer opens although Reelwire is not running', async () => {
-  await stored(x.p, k => k.length === 1); x.bridge.kill(); await new Promise(ok => x.bridge.on('close', ok)); await x.p.reload(); await x.p.waitForFunction(() => crossOriginIsolated && window.ed && !ed.loading); await x.p.getByRole('button', { name: 'Open the sample' }).click(); await x.p.waitForFunction(() => ed.length > 0);
+  await stored(x.p, k => k.length === 1); x.bridge.kill(); await new Promise(ok => x.bridge.on('close', ok)); await x.p.reload(); await x.p.waitForFunction(() => crossOriginIsolated && window.ed && !ed.loading); assert.equal(await x.p.evaluate(() => ed.project.media[0]?.name), 'low.wav', 'the project saved last is there'); await x.p.evaluate(() => ed.create()); await x.p.getByRole('button', { name: 'Open the sample' }).click(); await x.p.waitForFunction(() => ed.length > 0);
 });
 await x.close();
 
