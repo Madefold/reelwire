@@ -37,7 +37,7 @@
 
 @media (pointer: coarse) {
   :root { font-size: 14px; } .if-keys, kbd { display: none; }
-  .ib { width: 40px; height: 40px; } .over { gap: 6px; } .over .ib { position: relative; width: 30px; height: 30px; background: #0009; } .over .ib::after { content: ''; position: absolute; inset: -5px -3px; } .send { width: 36px; height: 36px; } .btn, .picker { height: 40px; } .btn.small { height: 36px; padding: 0 12px; font-size: 13px; } .field { min-height: 44px; } .field > label { font-size: 13.5px; } .num { font-size: 13px; } .num input { height: 36px; } .segments button { min-height: 34px; } .link { min-height: 32px; font-size: 13px; }
+  .ib { width: 40px; height: 40px; } .over { gap: 6px; } .over .ib { position: relative; width: 30px; height: 30px; background: #0009; } .over .ib::after { content: ''; position: absolute; inset: -5px -3px; } .send { width: 36px; height: 36px; } .btn, .picker { height: 40px; } .btn.small { height: 36px; padding: 0 12px; font-size: 13px; } .field { min-height: 44px; } .field > label { font-size: 13.5px; } .num { font-size: 13px; } .num input { height: 36px; } .segments button { min-height: 34px; } .link { min-height: 32px; font-size: 13px; } .foot a { padding: 12px 8px; margin: -12px -8px; }
   .pop-menu button, .pop-list [role=option] { min-height: 44px; } .modal .field { min-height: 46px; } .toasts button { padding: 6px; }
   .toggle { width: 42px; height: 24px; border-radius: 12px; } .toggle i { width: 20px; height: 20px; } .toggle[aria-checked=true] i { transform: translateX(18px); }
   input[type=range] { height: 40px; } input[type=range]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8.5px; } .kf { width: 32px; height: 40px; margin: 0 -6px 0 -4px; } .swatch { width: 44px; height: 32px; }

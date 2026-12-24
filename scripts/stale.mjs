@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SOURCES = ['src', 'public', 'index.html', 'package.json', 'vite.config.ts', 'scripts/build-bridge.mjs'], BUILT = ['dist/bridge/cli.js', 'dist/web/index.html'];
+const SOURCES = ['src', 'public', 'index.html', 'package.json', 'vite.config.ts', 'scripts/build-bridge.mjs', 'scripts/build-plugins.ts', 'scripts/notices.mjs'], BUILT = ['dist/bridge/cli.js', 'dist/web/index.html'];
 /** When something in here changed last. A folder counts too, because it changes when a file is deleted. */
 const changed = path => { if (!existsSync(path)) return 0; const s = statSync(path); return Math.max(s.mtimeMs, ...(s.isDirectory() ? readdirSync(path).map(n => changed(join(path, n))) : [])); };
 /** Whether the editor has to be built: for the first time, or because its code is newer, for example after "git pull". */

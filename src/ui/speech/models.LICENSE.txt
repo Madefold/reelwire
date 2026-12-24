@@ -1,0 +1,14 @@
+Not part of the app: the models for speech and for noise. The browser gets them from these public pages when they are needed for the first time.
+
+Speech: Whisper base and small by OpenAI, Apache License 2.0
+https://huggingface.co/openai/whisper-base
+https://huggingface.co/onnx-community/whisper-base_timestamped
+https://huggingface.co/onnx-community/whisper-small_timestamped
+
+Hinglish: Whisper-Hindi2Hinglish-Swift by Oriserve, Apache License 2.0
+https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Swift
+https://huggingface.co/di12355/whisper-hinglish-swift-onnx
+
+Noise: DeepFilterNet 3 by Hendrik Schröter, MIT License or Apache License 2.0
+https://github.com/Rikorose/DeepFilterNet
+https://huggingface.co/soniqo/DeepFilterNet3-ONNX

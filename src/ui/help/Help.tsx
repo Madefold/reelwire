@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { version } from '../../../package.json';
 import { Modal, Segments } from '../controls.tsx';
 import { useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
@@ -21,6 +22,7 @@ export function Help() {
           <h3><button type="button" aria-expanded={open === t.id} aria-controls={`help-${t.id}`} onClick={() => turn(open === t.id ? '' : t.id)}><Icon name={t.icon} /><span>{t.title}</span><Icon name="down" size={12} /></button></h3>
           {open === t.id && <div id={`help-${t.id}`}><ol>{t.steps.map(s => <li key={s}>{s}</li>)}</ol>{t.done?.() && <p className="done"><Icon name="check" />{t.done()}</p>}{(t.can?.() ?? true) && <button type="button" className="btn small" onClick={() => { close(); t.run(); }}>{t.go}</button>}</div>}
         </section>)}
+      <p className="foot"><span>Reelwire {version}</span>{import.meta.env.PROD && <a href="licences.txt" target="_blank" rel="noopener">Licences</a>}</p>
     </Modal>
   );
 }

@@ -7,9 +7,10 @@ import { basename, delimiter, dirname, extname, join, normalize, resolve, sep } 
 import { pipeline } from 'node:stream/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { FromEditor, Provider, ProviderInfo, ToEditor, ToolResult } from '../shared/tools.ts';
+import { version as VERSION } from '../../package.json';
 import { runAgent } from './run.ts';
 
-export const VERSION = '0.1.0';
+export { VERSION };
 export const PORT = Number(process.env.REELWIRE_PORT || 4717);
 export const HOME = process.env.REELWIRE_HOME || join(homedir(), '.reelwire');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska', '.m4v': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif' };

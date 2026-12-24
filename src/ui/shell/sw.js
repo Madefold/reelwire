@@ -1,4 +1,4 @@
-// Started by offline.ts in every built copy of the editor. vite.config.ts fills in the version and the list of its files.
+// Started by offline.ts in every built copy of the editor. scripts/build-plugins.ts fills in the version and the list of its files.
 // It keeps those files in this browser, so that the editor also opens without a connection, or when Reelwire is not running on this computer.
 // It also adds the headers that allow several threads. Some hosts, such as GitHub Pages, cannot send them, and captions are several times faster with them.
 const VERSION = '__VERSION__', FILES = __FILES__;
