@@ -3,12 +3,14 @@
 //        npm run e2e -- --quick      the ones that also run on GitHub
 //        npm run e2e -- text mcp     only these
 //        npm run e2e -- --lanes 1    one after the other, for a computer with little memory
+// With REELWIRE_TEST_BROWSER=firefox they run in Firefox, all but two: it cannot record, and tests cannot turn it into a phone.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, freemem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stale } from '../scripts/stale.mjs';
+import { FIREFOX } from './lib.mjs';
 import { media } from './media.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), OUT = join(root, 'e2e/out'), LIMIT = 8 * 60000; process.chdir(root);
@@ -21,6 +23,7 @@ const ALL = {
 };
 /** Not part of a normal run: one measures, one takes pictures, one needs an agent that is signed in. */
 const APART = ['bench', 'audit', 'live-agents'];
+if (FIREFOX) for (const n of ['record', 'small']) delete ALL[n];
 
 const words = process.argv.slice(2), at = words.indexOf('--lanes'), wish = at < 0 ? 0 : Number(words.splice(at, 2)[1]), quick = words.includes('--quick'), named = words.filter(w => !w.startsWith('--')), wrong = named.filter(n => !ALL[n] && !APART.includes(n)), odd = words.find(w => w.startsWith('--') && w !== '--quick');
 if (odd || (at >= 0 && !(wish > 0))) { console.error(odd ? `There is no option ${odd}. There are --quick and --lanes <number>.` : 'Say how many checks may run at a time: --lanes 2'); process.exit(1); }

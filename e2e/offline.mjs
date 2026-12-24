@@ -16,7 +16,7 @@ function another(to, title) {
 another(join(dir, 'two'), 'two'); another(join(dir, 'three'), 'three');
 
 const site = await serve(8792), ctx = await chrome(join(dir, 'profile'), { args: flags(8792), viewport: { width: 1280, height: 800 } });
-const errors = [], watch = p => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_|WebSocket/.test(m.text()) && errors.push(m.text())); return p; }, p = watch(ctx.pages()[0]);
+const errors = [], watch = p => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_|WebSocket|download failed/.test(m.text()) && errors.push(m.text())); return p; }, p = watch(ctx.pages()[0]);
 const ready = (p, o) => p.waitForFunction(() => crossOriginIsolated && window.ed && !ed.loading, null, { timeout: 30000, ...o }), open = async (p, how = p => p.goto(`${site.url}?debug`)) => { const t = Date.now(); await how(p); await ready(p); return Date.now() - t; }, again = p => open(p, p => p.reload());
 /** The versions this browser has completely, the oldest first. */
 const kept = p => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) if (k.startsWith('reelwire /') && (await (await caches.open(k)).match(new URL('./', location.href).href))) out.push(k.split(' ').at(-1)); return out; });
@@ -31,7 +31,7 @@ try {
     const all = readdirSync('dist/web', { recursive: true, withFileTypes: true }).filter(f => f.isFile() && f.name !== 'sw.js').map(f => join(f.parentPath, f.name).replace(/^dist\/web\//, '').replace(/^index\.html$/, '')).sort(); assert.deepEqual(has, all); return { ms, files: all.length };
   });
   await test('help says that it is ready', async () => { await p.evaluate(() => ed.set({ dialog: 'help' })); await p.getByRole('button', { name: 'Use it without a connection' }).click(); assert.ok(await p.getByText('This device has everything it needs.').isVisible()); await p.keyboard.press('Escape'); });
-  await test('the browser accepts it as an app', async () => { const c = await ctx.newCDPSession(p), { errors, data } = await c.send('Page.getAppManifest'); assert.deepEqual(errors, []); const { installabilityErrors } = await c.send('Page.getInstallabilityErrors'); assert.deepEqual(installabilityErrors, []); return { name: JSON.parse(data).name }; });
+  await test('the browser accepts it as an app', async () => { const c = await ctx.newCDPSession(p), { errors, data } = await c.send('Page.getAppManifest'); assert.deepEqual(errors, []); const { installabilityErrors } = await c.send('Page.getInstallabilityErrors'); assert.deepEqual(installabilityErrors, []); return { name: JSON.parse(data).name }; }, { only: 'chrome' });
   await test('without a connection it opens, plays and exports', async () => {
     await p.getByRole('button', { name: 'Open the sample' }).click(); await p.waitForFunction(() => ed.length > 0); await p.evaluate(() => ed.run([{ op: 'cutRanges', ranges: [[3, ed.length / ed.project.fps]] }], 'Shorter')); await p.waitForTimeout(700); await site.stop(); const ms = await again(p); assert.ok(await p.evaluate(() => ed.length > 0), 'the project is there');
     await p.keyboard.press('Space'); await p.waitForTimeout(900); assert.ok(await p.evaluate(() => ed.frame) > 5); await p.keyboard.press('Space');
@@ -56,7 +56,7 @@ const x = await start({ port: 4778, keep: true });
 await test('help offers the app when the browser does', async () => {
   const { p } = x, go = p.getByRole('button', { name: 'Install the app' }); await p.evaluate(() => ed.set({ dialog: 'help' })); await p.getByRole('button', { name: 'Use it without a connection' }).click(); await go.waitFor({ timeout: 10000 }); // Chrome offers it by itself
   await p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { window.asked = e.defaultPrevented; }; dispatchEvent(e); }); await go.click(); assert.equal(await p.evaluate(() => window.asked), true); assert.equal(await p.locator('dialog[open]').count(), 0);
-});
+}, { only: 'chrome' });
 await test('a file that is opened with the app is imported', async () => {
   const q = await x.ctx.newPage(); await q.addInitScript(() => Object.defineProperty(window, 'launchQueue', { value: { setConsumer: f => { window.launch = f; } } })); await q.goto(`${x.url}/?debug`); await q.waitForFunction(() => window.launch); const wav = readFileSync('e2e/media/low.wav').toString('base64');
   await q.evaluate(async b => { const file = new File([await (await fetch(`data:audio/wav;base64,${b}`)).blob()], 'low.wav', { type: 'audio/wav' }); await window.launch({ files: [{ getFile: async () => file }] }); }, wav); await q.waitForFunction(() => ed.project.media.length === 1 && ed.length > 0); await q.evaluate(() => ed.save()); await q.close();

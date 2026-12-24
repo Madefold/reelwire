@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { add, checks, choose, SLOW, start } from './lib.mjs';
+import { add, checks, choose, FIREFOX, SLOW, start } from './lib.mjs';
 import { media } from './media.mjs';
 
 const M = await media(), f = n => join(M, n), x = await start({ port: Number(process.env.PORT ?? 4784) }), { p } = x, { test, done } = checks(), wait = ms => p.waitForTimeout(ms), SHOT = process.env.OUT;
@@ -58,7 +58,7 @@ await test('"Close gaps" closes the gaps that are there', async () => { await fr
 await test('text added near the end stays inside the video', async () => { await fresh(); await seek(290); await p.getByRole('tab', { name: 'Text', exact: true }).click(); await p.locator('.styles button').first().click(); await wait(100); const n = await p.evaluate(() => ({ end: Math.max(...ed.project.tracks.flatMap(t => t.clips.filter(c => c.type === 'text').map(c => c.start + c.duration))), length: ed.length })); assert.equal(n.length, 300); assert.ok(n.end <= 300); await p.getByRole('tab', { name: 'Media', exact: true }).click(); });
 await test('everything can be reached with the keyboard', async () => {
   await fresh(); await p.getByRole('button', { name: /^Snap/ }).focus(); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab'); const was = await p.evaluate(() => ed.snap); await press(' '); assert.equal(await p.evaluate(() => ed.snap), !was, 'Space presses the button that has the focus'); assert.equal(await p.evaluate(() => ed.playing), false); await press(' ');
-  await clip('a').focus(); await press('Enter'); assert.deepEqual(await selection(), ['a']); await press('ArrowRight'); await focused('b'); await press('ArrowUp'); await focused('t'); await press('Shift+F10'); await p.getByRole('menu').waitFor(); await press('Escape'); await p.getByRole('menu').waitFor({ state: 'detached' });
+  await clip('a').focus(); await press('Enter'); assert.deepEqual(await selection(), ['a']); await press('ArrowRight'); await focused('b'); await press('ArrowUp'); await focused('t'); if (FIREFOX) return; await press('Shift+F10'); await p.getByRole('menu').waitFor(); await press('Escape'); await p.getByRole('menu').waitFor({ state: 'detached' });
 });
 await test('dropdowns work with the keyboard', async () => {
   await fresh(); await clip('t').click(); const b = p.getByRole('combobox', { name: 'Font' }); await b.focus(); await press('Enter'); await p.keyboard.type('cav'); await press('Enter'); assert.equal(await p.evaluate(() => ed.project.tracks.find(t => t.id === 'top').clips[0].text.font), 'Caveat'); assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Font', 'the focus goes back'); await press('ArrowDown', 'ArrowDown', 'Escape'); assert.equal(await b.getAttribute('data-value'), 'Caveat', 'Escape changes nothing'); assert.deepEqual(await selection(), ['t'], 'and keeps the selection');
@@ -102,7 +102,7 @@ await test('a window that is higher than the screen can be scrolled by its bar, 
     await p.mouse.move(bar.x, bar.y); await p.mouse.down(); await wait(100); await p.mouse.up(); await wait(100); assert.ok(await d.isVisible(), 'a press on the scrollbar leaves it open'); await p.getByRole('link', { name: 'Licences' }).scrollIntoViewIfNeeded(); const c = await close.boundingBox(); assert.ok(c.y > 0 && c.y < 80, `the way out stays in view, it is at ${c.y}`);
     await p.mouse.click(20, 300); await wait(100); assert.equal(await d.count(), 0, 'a press beside it closes it');
   } finally { await p.evaluate(() => ed.set({ dialog: null })); await p.setViewportSize({ width: 1440, height: 900 }); }
-});
+}, { only: 'chrome' });
 await test('an export goes on when its window is closed, and says when it is done', async () => {
   await fresh(); if (SLOW) await run([{ op: 'cutRanges', ranges: [[2, 9]] }]); await form('mp4'); const d = p.waitForEvent('download', { timeout: 60000 }); await go(); await p.getByRole('button', { name: 'Cancel export' }).waitFor(); await press('Escape'); const warned = await p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); assert.ok(warned, 'leaving asks first'); await d; await p.getByRole('button', { name: 'Watch' }).click(); await p.locator('.exported video').waitFor(); if (SHOT) await p.screenshot({ path: join(SHOT, 'exported.png') }); await p.getByRole('button', { name: 'Export again' }).click(); await p.locator('dialog .btn.primary').waitFor(); await press('Escape');
   assert.ok(!(await p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })), 'no question when nothing is running');

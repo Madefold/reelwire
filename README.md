@@ -4,7 +4,7 @@ Open-source video editor that runs in your browser. Cut a talk by deleting words
 
 No AI service is built in. Small models on your own device write down speech, find faces and take away noise. Your own agent connects over MCP, looks at real rendered frames, listens for silence, edits in atomic batches, writes custom GLSL effects when needed, and leaves every change as one labelled undo step.
 
-**Try it now: https://mohitrai6236.github.io/reelwire/** (Chrome or Edge). Your videos stay on your device.
+**Try it now: https://mohitrai6236.github.io/reelwire/** Your videos stay on your device. It is made for Chrome and Edge. Firefox runs all of it except the recorder.
 
 ## What you can do
 
@@ -157,7 +157,7 @@ npm run e2e -- --quick    # the ones that also run on GitHub
 npm run e2e -- text mcp   # only these
 ```
 
-The browser checks need Chrome and ffmpeg. They make their own test videos, and keep what they printed in `e2e/out`. Set `REELWIRE_TEST_GPU=none` on a computer without a graphics chip.
+The browser checks need Chrome and ffmpeg. They make their own test videos, and keep what they printed in `e2e/out`. Set `REELWIRE_TEST_GPU=none` on a computer without a graphics chip, and `REELWIRE_TEST_BROWSER=firefox` to run them in Firefox.
 
 Three more are started by name: `bench` measures speed, `audit` takes pictures and checks accessibility, and `live-agents` needs a Claude Code or Codex that is signed in, and uses it.
 

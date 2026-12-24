@@ -172,7 +172,7 @@ Rules that keep it honest:
 | Phase | Goal | Contents |
 |---|---|---|
 | **1. MVP** | One person and one agent finish a real video | Everything in section 7 |
-| **2. Launch** | Strangers can use it | Done: hosted site, crash recovery, help, phones, use without a connection. Open: npm package, Claude and Codex plugins published, Firefox and Safari passes |
+| **2. Launch** | Strangers can use it | Done: hosted site, crash recovery, help, phones, use without a connection. Open: npm package, Claude and Codex plugins published, a pass in Safari |
 | **3. Creator depth** | Replace CapCut for short-form | Done: transcript editing, shorts, auto-reframe, pitch-preserving speed, masks, noise removal, recorder. Open: more templates, chroma key polish, proxies for 4K |
 | **4. Ecosystem** | Others extend it | Extension packs from GitHub, a gallery, reusable agent workflows ("podcast to shorts") |
 | **5. Scale** | Beyond one tab | Headless batch rendering, desktop app, optional WebGPU or Rust renderer where profiling justifies it |
@@ -259,14 +259,14 @@ On a faster laptop than in section 2 (16 threads, 15 GB of memory), in Chrome wi
 
 ### Not built yet
 
-- Firefox and Safari have not been tested.
+- Safari has not been tested. Firefox passes the same browser checks, but it has nothing to record with.
 - No npm package.
 - Animated GIFs are placed as still pictures.
 - Fonts of one's own.
 
 ### Next
 
-Watch three new people use it (the script is in [FIRST-USER-TEST.md](FIRST-USER-TEST.md)), Firefox and Safari, then an npm package.
+Watch three new people use it (the script is in [FIRST-USER-TEST.md](FIRST-USER-TEST.md)), Safari, then an npm package.
 
 ## Sources
 

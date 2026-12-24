@@ -84,7 +84,7 @@ await test('a finger selects, stretches the selection and scrolls', async () => 
   try {
     const [x1, y1] = await middle(word('First,')); await touch('touchStart', x1, y1); await touch('touchEnd'); await wait(120); assert.equal(await picked('script-pick'), 'First,'); await wait(100); const g = p.locator('.grips i').nth(1), [gx, gy] = await middle(g), [x2, y2] = await middle(word('editor.')); await touch('touchStart', gx, gy); for (let i = 1; i <= 6; i++) await touch('touchMove', gx + (x2 - gx) * i / 6, gy + (y2 + 24 - gy) * i / 6); await touch('touchEnd'); await wait(80); assert.equal(await picked('script-pick'), 'First, you open the editor.');
   } finally { await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
-});
+}, { only: 'chrome' });
 await test('an hour of speech stays quick', async () => {
   const list = 'so this is what happens when you talk for a very long time and nobody stops you, which is fine because people like it. '.repeat(400).trim().split(' '); let at = 0; const words = list.map(t => { const w = { text: t, start: +at.toFixed(2), end: +(at + 0.3).toFixed(2) }; at += t.endsWith('.') ? 1.1 : 0.36; return w; });
   await p.evaluate(async ([words, end]) => { await ed.create(); ed.run([{ op: 'addMedia', media: { id: 'long', name: 'long.mp4', kind: 'video', duration: end, width: 1280, height: 720, hasAudio: true, stored: null } }], 'x'); ed.learn('long', { words, heard: [[0, end]], language: 'en' }); ed.run([{ op: 'addClip', track: 'main', media: 'long', at: 0, out: end, id: 'a' }], 'x'); ed.set({ lib: 'media' }); }, [words, at]);

@@ -6,8 +6,14 @@ import { join, resolve } from 'node:path';
 /** Chrome draws with the picture chip of this computer. Where there is none, as on GitHub, REELWIRE_TEST_GPU=none lets the processor do it, about ten times slower. */
 export const SLOW = process.env.REELWIRE_TEST_GPU === 'none';
 const DRAW = ['--ignore-gpu-blocklist', ...(SLOW ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', ...(process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : [])])];
+/** REELWIRE_TEST_BROWSER=firefox runs the checks there. Get it with "npx playwright-core install firefox". */
+export const FIREFOX = process.env.REELWIRE_TEST_BROWSER === 'firefox';
 /** A real Chrome without a window, with its own profile in `dir`. It has scrollbars, as most computers do. */
-export async function chrome(dir, { args = [], ...o } = {}) { const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright-core'); return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu', '--hide-scrollbars'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o }); }
+export async function chrome(dir, { args = [], ...o } = {}) {
+  const { chromium, firefox } = await import(process.env.PLAYWRIGHT ?? 'playwright-core');
+  if (FIREFOX) { const c = await firefox.launchPersistentContext(dir, { headless: true, viewport: { width: 1440, height: 900 }, acceptDownloads: true, firefoxUserPrefs: { 'dom.events.testing.asyncClipboard': true, 'network.dns.localDomains': 'reelwire.test', 'dom.securecontext.allowlist': 'reelwire.test', 'dom.serviceWorkers.testing.enabled': true }, ...o, isMobile: undefined }); c.grantPermissions = async () => {}; return c; }
+  return chromium.launchPersistentContext(dir, { channel: 'chrome', headless: true, args: [...DRAW, ...args], ignoreDefaultArgs: ['--disable-gpu', '--hide-scrollbars'], viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...o });
+}
 
 /**
  * Starts Reelwire on a free port with its own home folder, and a real Chrome with its own profile.
@@ -36,8 +42,8 @@ export async function add(p, ...files) {
 export const still = l => l.first().evaluate(el => new Promise(ok => { let was, same = 0; const look = () => { const { x, y, width, height } = el.getBoundingClientRect(); same = was?.x === x && was.y === y ? same + 1 : 0; was = { x, y }; if (same > 2) ok({ x, y, width, height }); else requestAnimationFrame(look); }; look(); }));
 /** Picks an option of a dropdown the way a person does. `where` is a page or a part of it. */
 export async function choose(where, name, id) { const b = where.getByRole('combobox', { name }).first(); await b.click(); await (where.page?.() ?? where).locator(`.pop [role=option][data-value="${id}"]`).click(); }
-/** Runs named checks and remembers which ones failed. */
+/** Runs named checks and remembers which ones failed. `only: 'chrome'` is for what the test tool cannot do in Firefox. */
 export function checks() {
   const bad = [];
-  return { bad, test: async (name, f) => { const t = Date.now(); try { const r = await f(); console.log(`  ok    ${name}${r !== undefined ? '  ' + JSON.stringify(r) : ''} (${Date.now() - t} ms)`); } catch (e) { bad.push(name); console.log(`  FAIL  ${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); } }, done: () => { if (bad.length) { console.log(`${bad.length} failed: ${bad.join('; ')}`); process.exitCode = 1; } else console.log('ok: everything passed'); } };
+  return { bad, test: async (name, f, { only } = {}) => { if (only && FIREFOX) return console.log(`  --    ${name} (only in Chrome)`); const t = Date.now(); try { const r = await f(); console.log(`  ok    ${name}${r !== undefined ? '  ' + JSON.stringify(r) : ''} (${Date.now() - t} ms)`); } catch (e) { bad.push(name); console.log(`  FAIL  ${name}: ${e.message.split('\n').slice(0, 6).join(' | ')}`); } }, done: () => { if (bad.length) { console.log(`${bad.length} failed: ${bad.join('; ')}`); process.exitCode = 1; } else console.log('ok: everything passed'); } };
 }
