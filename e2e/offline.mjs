@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checks, chrome, start } from './lib.mjs';
+import { checks, choose, chrome, start } from './lib.mjs';
 import { flags, serve } from './site.mjs';
 
 const { test, done } = checks(), dir = mkdtempSync(join(tmpdir(), 'reelwire-offline-'));
@@ -35,7 +35,7 @@ try {
   await test('without a connection it opens, plays and exports', async () => {
     await p.getByRole('button', { name: 'Open the sample' }).click(); await p.waitForFunction(() => ed.length > 0); await p.evaluate(() => ed.run([{ op: 'cutRanges', ranges: [[3, ed.length / ed.project.fps]] }], 'Shorter')); await p.waitForTimeout(700); await site.stop(); const ms = await again(p); assert.ok(await p.evaluate(() => ed.length > 0), 'the project is there');
     await p.keyboard.press('Space'); await p.waitForTimeout(900); assert.ok(await p.evaluate(() => ed.frame) > 5); await p.keyboard.press('Space');
-    await p.getByRole('button', { name: 'Export', exact: true }).click(); await p.waitForTimeout(300); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.locator('dialog button').filter({ hasText: /^Export/ }).last().click()]), f = join(dir, 'a.mp4'); await d.saveAs(f); await p.keyboard.press('Escape'); return { opens: ms, mb: +(statSync(f).size / 1e6).toFixed(1) };
+    await p.getByRole('button', { name: 'Export', exact: true }).click(); await choose(p.locator('dialog'), 'Size', '480'); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.locator('dialog button').filter({ hasText: /^Export/ }).last().click()]), f = join(dir, 'a.mp4'); await d.saveAs(f); await p.keyboard.press('Escape'); return { opens: ms, mb: +(statSync(f).size / 1e6).toFixed(1) };
   });
   await test('parts that were never used before are there too', async () => {
     const r = { mp3: await make(p, { format: 'mp3', from: 0, to: 2 }), gif: await make(p, { format: 'gif', height: 240, from: 0, to: 1 }) }; assert.ok(r.mp3 > 5000 && r.mp3 < 100000 && r.gif > 5000, JSON.stringify(r)); return r;

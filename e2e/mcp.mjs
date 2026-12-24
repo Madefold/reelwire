@@ -214,7 +214,7 @@ try {
     assert.match(textOf(await call('shorts')), new RegExp(`made before: project \\[${ids[0][1]}\\]`)); assert.match(await finished(await call('shorts', { make: [{ from: parts[0].from, to: parts[0].to }] })), /made before and left as it is/);
     assert.match(textOf(await call('get_project', { project: ids[1][1] })), new RegExp(`a short of project \\[${was.id}\\]`));
     const seen = await call('look', { project: ids[0][1], count: 4 }); assert.ok(!seen.isError, textOf(seen)); assert.ok(Buffer.from(seen.content.find(c => c.type === 'image').data, 'base64').length > 20000);
-    const out = join(tmp, 'short.mp4'); await finished(await call('export_video', { path: out, project: ids[0][1], quality: 'draft', height: 540 })); assert.deepEqual(probe(out), [540, 960, true]); assert.deepEqual(await opened(), was);
+    const out = join(tmp, 'short.mp4'); await finished(await call('export_video', { path: out, project: ids[0][1], quality: 'draft', height: 540, to: 3 })); assert.deepEqual(probe(out), [540, 960, true]); assert.deepEqual(await opened(), was);
     await x.p.getByRole('tab', { name: 'Shorts' }).click(); await x.p.getByRole('article', { name: 'My own part' }).waitFor({ timeout: 5000 }); await x.p.getByRole('tab', { name: 'Media' }).click();
   });
 

@@ -17,8 +17,8 @@ const root = fileURLToPath(new URL('..', import.meta.url)), OUT = join(root, 'e2
 const M = f => join('e2e/media', f), FILMS = [M('talk.mp4'), M('uhd.mp4'), M('rot90.mp4')];
 /** What each one needs to be told, and about how many seconds it takes, so that the long ones begin first. */
 const ALL = {
-  hosted: { s: 145, args: [M('talk.mp4')] }, shorts: { s: 85 }, record: { s: 65 }, features: { s: 60, args: [FILMS[0], FILMS.slice(1).join()] }, offline: { s: 50, quick: true }, timeline: { s: 30, quick: true }, mcp: { s: 25, quick: true },
-  engine: { s: 20 }, script: { s: 20, quick: true }, small: { s: 20, quick: true }, sound: { s: 15 }, exports: { s: 15, args: FILMS }, extend: { s: 10, args: [M('clip60.mp4')] }, review: { s: 10, quick: true },
+  hosted: { s: 145, args: [M('talk.mp4')] }, shorts: { s: 85 }, record: { s: 65 }, features: { s: 60, args: [FILMS[0], FILMS.slice(1).join()] }, offline: { s: 50, quick: true }, timeline: { s: 30 }, mcp: { s: 25, quick: true },
+  engine: { s: 20 }, script: { s: 20 }, small: { s: 20, quick: true }, sound: { s: 15 }, exports: { s: 15, args: FILMS }, extend: { s: 10, args: [M('clip60.mp4')] }, review: { s: 10, quick: true },
   projects: { s: 7 }, verify: { s: 6, quick: true }, 'effect-animation': { s: 5 }, 'real-workflow': { s: 5 }, 'add-video': { s: 2 }, text: { s: 2, quick: true },
 };
 /** Not part of a normal run: one measures, one takes pictures, one needs an agent that is signed in. */
