@@ -19,8 +19,25 @@ jobs:
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
         uses: actions/upload-pages-artifact@v3
         with: { path: dist/web }
+  # The editor in a real Chrome. "npm run e2e" runs all browser checks, this only the ones that need no more than a few minutes.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # ffmpeg makes the test videos, with a voice that reads them out.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # There is no graphics chip here, so the processor draws.
+      - run: npm run e2e -- --quick
+        env: { REELWIRE_TEST_GPU: none }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: browser-checks, path: e2e/out }
   publish:
-    needs: check
+    needs: [check, browser]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
