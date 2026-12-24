@@ -21,7 +21,8 @@ try {
     // Someone quick on a slow network opens a project before the fonts are there. The picture and exports must still use them.
     const look = async ms => {
       slow = ms; const q = await ctx.newPage(); await q.goto(`${url}?debug`, { waitUntil: 'commit' }); // the load event waits for fonts, a person does not
-       await q.waitForFunction(() => window.ed && !ed.loading); await q.getByRole('button', { name: 'Open the sample' }).click(); await q.waitForFunction(() => ed.length > 0);
+      // A new tab goes on with the last project, which is the one of the tab before.
+      await q.waitForFunction(() => window.ed && !ed.loading); await q.evaluate(() => (ed.length ? ed.create() : null)); await q.getByRole('button', { name: 'Open the sample' }).click(); await q.waitForFunction(() => ed.length > 0);
       const small = (q, src) => q.evaluate(async src => { const b = src ? await (await fetch('data:image/png;base64,' + src)).blob() : await ed.work.call('still', 48), i = await createImageBitmap(b, { resizeWidth: 320, resizeHeight: 180 }), g = new OffscreenCanvas(320, 180).getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(0, 0, 320, 180).data]; }, src);
       await q.addStyleTag({ content: '[class*=toast] { display: none !important }' }); const out = await small(q); for (let quiet = 0; quiet < 10; quiet = held ? 0 : quiet + 1) await q.waitForTimeout(100); const screen = await small(q, (await q.locator('.canvas-wrap').screenshot()).toString('base64')); slow = 0; await q.close(); return { out, screen };
     };
