@@ -3,6 +3,7 @@ import { loudness, quietest, unheard, voices, weave } from '../../core/hearing.t
 import { merge } from '../../core/ranges.ts';
 import { isFiller, said, type Said } from '../../core/script.ts';
 import type { Word } from '../../core/types.ts';
+import { GONE } from '../../engine/client.ts';
 import { ed, type Job } from '../editor.ts';
 import { HINGLISH, modelFor, type Size } from './languages.ts';
 
@@ -17,7 +18,7 @@ class Ear {
     clearTimeout(this.idle); const id = ++this.n;
     if (!this.w) {
       const w = (this.w = new Worker(new URL('./speech.worker.ts', import.meta.url), { type: 'module' }));
-      w.onerror = e => this.close(new Error(e.message || 'Speech recognition could not start'));
+      w.onerror = e => this.close(new Error(e.message || GONE));
       w.onmessage = ({ data: d }) => { if (d.loading !== undefined) return this.onload(d.loading, d.mb); const p = this.waiting.get(d.id); this.waiting.delete(d.id); if (!this.waiting.size) this.idle = setTimeout(() => this.close(new Error('Closed')), 120000); if (d.error) { console.warn('Speech recognition:', d.error); p?.no(new Error(plain(d.error))); } else p?.ok(d.r as never); };
     }
     return new Promise<T>((ok, no) => { this.waiting.set(id, { ok, no }); this.w!.postMessage({ id, ...m }); });

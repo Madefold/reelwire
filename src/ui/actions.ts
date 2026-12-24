@@ -7,7 +7,7 @@ import { isBackup, openBackup } from './projects/backup.ts';
 import { mend } from './review/look.ts';
 import { offerRoom } from './sound/sound.ts';
 
-export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt';
+export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.srt,.vtt,.reelwire';
 export function chooseFiles(accept = ACCEPT, multiple = true): Promise<File[]> {
   return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.accept = accept; i.oncancel = () => ok([]); i.onchange = () => ok([...i.files!]); i.click(); });
 }

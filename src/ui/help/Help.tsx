@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Segments } from '../controls.tsx';
 import { useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
@@ -11,13 +11,15 @@ let last = 'start';
 
 export function Help() {
   const e = useEd(), [open, show] = useState(last), keys = e.dialog === 'keys', close = () => e.set({ dialog: null }), turn = (id: string) => { last = id; show(id); };
+  // The steps of the last ones would open out of sight.
+  useEffect(() => { document.getElementById(`help-${open}`)?.parentElement?.scrollIntoView({ block: 'nearest' }); }, [open]);
   return (
     <Modal title="Help" onClose={close} wide className="help">
       <div className="if-keys"><Segments label="Help about" value={keys ? 'keys' : 'help'} options={[{ id: 'help', name: 'How to' }, { id: 'keys', name: 'Keys' }]} onChange={v => e.set({ dialog: v })} /></div>
       {keys ? <dl className="shortcuts all">{KEYS.map(([k, v]) => <div key={k}><dt>{nice(k)}</dt><dd>{v}</dd></div>)}</dl>
         : TOPICS.map(t => <section key={t.id}>
           <h3><button type="button" aria-expanded={open === t.id} aria-controls={`help-${t.id}`} onClick={() => turn(open === t.id ? '' : t.id)}><Icon name={t.icon} /><span>{t.title}</span><Icon name="down" size={12} /></button></h3>
-          {open === t.id && <div id={`help-${t.id}`}><ol>{t.steps.map(s => <li key={s}>{s}</li>)}</ol><button type="button" className="btn small" onClick={() => { close(); t.run(); }}>{t.go}</button></div>}
+          {open === t.id && <div id={`help-${t.id}`}><ol>{t.steps.map(s => <li key={s}>{s}</li>)}</ol>{t.done?.() && <p className="done"><Icon name="check" />{t.done()}</p>}{(t.can?.() ?? true) && <button type="button" className="btn small" onClick={() => { close(); t.run(); }}>{t.go}</button>}</div>}
         </section>)}
     </Modal>
   );

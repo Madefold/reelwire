@@ -1,6 +1,7 @@
 import { follow, followOps, overhang, type Seen } from '../../core/framing.ts';
 import { merge, missing, type Range } from '../../core/ranges.ts';
 import { findClip, type Clip } from '../../core/types.ts';
+import { GONE } from '../../engine/client.ts';
 import { ed, type Job } from '../editor.ts';
 
 /** The face finder in its own thread. It goes away when nobody needs it for a while. */
@@ -13,7 +14,7 @@ class Eye {
     signal?.throwIfAborted(); clearTimeout(this.idle); const id = ++this.n;
     if (!this.w) {
       const w = (this.w = new Worker(new URL('./faces.worker.ts', import.meta.url), { type: 'module' }));
-      w.onerror = e => this.close(new Error(e.message || 'The face finder could not start'));
+      w.onerror = e => this.close(new Error(e.message || GONE));
       w.onmessage = ({ data: d }) => { const p = this.waiting.get(d.id); if (d.done !== undefined) return p?.on(d.done); this.waiting.delete(d.id); if (!this.waiting.size) this.idle = setTimeout(() => this.close(new Error('Closed')), 60000); if (d.error) p?.no(new Error(d.error)); else p?.ok(d.seen); };
     }
     const w = this.w; return new Promise((ok, no) => { this.waiting.set(id, { ok, no, on }); w.postMessage({ id, file, spans, step }); signal?.addEventListener('abort', () => { w.postMessage({ stop: id }); no(signal.reason as Error); }, { once: true }); });

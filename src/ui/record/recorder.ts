@@ -1,5 +1,6 @@
 import { placeRecording, type Recorded } from '../../core/recorded.ts';
 import { newFileId, newId, type Media } from '../../core/types.ts';
+import { GONE } from '../../engine/client.ts';
 import { ed } from '../editor.ts';
 import * as store from '../storage.ts';
 import { Clock } from './pace.ts';
@@ -173,7 +174,7 @@ class Recorder {
 
 function connect(onfail: (message: string) => void) {
   const w = new Worker(new URL('./record.worker.ts', import.meta.url), { type: 'module' }), waiting = new Map<number, { ok: (v: never) => void; no: (e: Error) => void }>(); let n = 0, told = false; const fail = (m: string) => { if (!told) { told = true; onfail(m); } };
-  w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'The recorder stopped.')); fail(e.message); };
+  w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || GONE)); fail(e.message || GONE); };
   w.onmessage = ({ data: d }) => { if (d.ev === 'failed') return fail(d.message); const p = waiting.get(d.id); waiting.delete(d.id); if (d.e !== undefined) p?.no(new Error(d.e)); else p?.ok(d.r as never); };
   return { call: ((m: string, ...a: unknown[]) => new Promise((ok, no) => { const id = ++n; waiting.set(id, { ok, no }); w.postMessage({ id, m, a }, m === 'open' ? (a[0] as Reel[]).flatMap(r => [r.picture?.stream, r.sound?.stream].filter(s => !!s)) : []); })) as NonNullable<Recorder['worker']>['call'], end: () => w.terminate() };
 }

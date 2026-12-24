@@ -1,6 +1,7 @@
 import { ed } from '../editor.ts';
+import { offline } from '../shell/offline.ts';
 
-export interface Topic { id: string; icon: string; title: string; steps: string[]; /** Opens the place the steps are about. */ go: string; run: () => void }
+export interface Topic { id: string; icon: string; title: string; steps: string[]; /** Opens the place the steps are about. */ go: string; run: () => void; /** Whether there is such a place right now. */ can?: () => boolean; /** What is already done. */ done?: () => string | false }
 const lib = (id: typeof ed.lib) => () => ed.set({ lib: id });
 
 /** Every step names what is on the screen, word for word. */
@@ -17,4 +18,5 @@ export const TOPICS: Topic[] = [
   { id: 'check', icon: 'review', title: 'Check a video before you share it', go: 'Open Review', run: () => ed.set({ side: 'review' }), steps: ['Open Review. It lists what is easily missed, such as gaps and captions that go by too fast.', 'Press a time to go there. Fix repairs it, and undo takes the repair back.', 'Too long? Choose a new length, and the pauses get shorter.'] },
   { id: 'agent', icon: 'spark', title: 'Let Claude Code or Codex edit', go: 'Connect agents', run: () => ed.set({ dialog: 'connect' }), steps: ['Start Reelwire on the computer where Claude Code or Codex is installed.', 'Say what you want under Agent, for example "cut the silent parts".', 'Watch it work. Everything it does is in History and can be undone.'] },
   { id: 'keep', icon: 'folder', title: 'Keep your projects safe', go: 'Open Projects', run: () => ed.set({ dialog: 'projects' }), steps: ['Projects save by themselves in this browser. Clearing its data deletes them.', 'Open Projects and choose Save a backup in the menu of a project.', 'Open a backup brings it back, on this computer or another one.'] },
+  { id: 'offline', icon: 'offline', title: 'Use it without a connection', go: 'Install the app', run: () => offline.install?.(), can: () => !!offline.install, done: () => offline.ready && 'This device has everything it needs.', get steps() { return ['Open Reelwire once and wait a moment. From then on it opens without a connection.', 'Make captions and remove noise once. What they need is downloaded the first time and stays here.', ...(offline.install ? ['Install the app puts Reelwire next to your other apps.'] : [])]; } },
 ];
