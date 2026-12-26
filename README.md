@@ -1,10 +1,12 @@
 # Reelwire
 
-Open-source video editor that runs in your browser. Cut a talk by deleting words, add captions, turn a long video into shorts, record your screen, and export without an account, an upload or a watermark. **Claude Code** and **OpenAI Codex** can work on the same timeline you see, live and with full undo.
+Edit video in your browser. Delete words to cut footage, turn interviews into captioned shorts, or record your screen. Your media stays on your device. No account or watermark.
 
-No AI service is built in. Small models on your own device write down speech, find faces and take away noise. Your own agent connects over MCP, looks at real rendered frames, listens for silence, edits in atomic batches, writes custom GLSL effects when needed, and leaves every change as one labelled undo step.
+[Quick start](#quick-start) · [Connect Claude Code or Codex](#connect-claude-code-or-codex) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
-**Try it now: https://mohitrai6236.github.io/reelwire/** Your videos stay on your device. It is made for Chrome and Edge. Firefox runs all of it except the recorder.
+![Reelwire editing the Night Market sample with captions, layered clips and agent controls](docs/editor.png)
+
+**Edit by hand or with an agent.** Claude Code and Codex work on the same timeline you see. Review the result and undo an agent’s changes in one step. Speech recognition and face detection run locally. An agent is optional.
 
 ## What you can do
 
@@ -23,12 +25,12 @@ It works without a connection after the first visit, can be installed as an app,
 
 ## Quick start
 
-The website is enough for editing by hand. To edit with Claude Code or Codex, run Reelwire on your computer. That needs Node.js 20 or newer and Chrome or Edge.
+Use Node.js 24 and Chrome or Edge. Firefox supports editing and export, but not recording.
 
 ```bash
-git clone https://github.com/mohitrai6236/reelwire.git
+git clone https://github.com/Madefold/reelwire.git
 cd reelwire
-npm install
+npm ci
 npm start
 ```
 
@@ -45,20 +47,6 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The bridge runs on `http://localhost:4717` and accepts connections from the Vite dev server.
-
-## Use agents on the website
-
-The website can also use the Claude Code or Codex on your computer. Start Reelwire with the address of the site:
-
-```bash
-npm start -- --site https://mohitrai6236.github.io/reelwire/
-```
-
-Then press **Connect agents** in the top bar of the website, press **Connect to this computer**, and choose **Allow** if Chrome asks. Only do this for a site you trust. The permission covers every page under `mohitrai6236.github.io`, and ends when you press Ctrl+C.
-
-## Host your own copy
-
-`npm run build` puts a plain website in `dist/web`. Any static host works, at any address. A public fork of this repository publishes itself to GitHub Pages once you choose **GitHub Actions** under Settings, Pages. From a private one, `npm run publish:site` sends only the finished website to a separate public repository.
 
 ## Connect Claude Code or Codex
 

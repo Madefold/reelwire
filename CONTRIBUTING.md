@@ -1,7 +1,9 @@
 # Contributing
 
+Use Node.js 24. Install Chrome and FFmpeg for the browser checks. Run development and test commands in separate terminals.
+
 ```bash
-npm install
+npm ci
 npm run dev     # editor on http://localhost:5173, bridge on 4717
 npm run check   # types, unit tests, production build
 npm run e2e     # the editor in a real Chrome; add names to run only some
