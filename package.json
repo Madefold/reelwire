@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "Open-source video editor in your browser that Claude Code and Codex can drive",
   "license": "MIT",
+  "private": true,
+  "repository": "github:Madefold/reelwire",
   "type": "module",
   "bin": {
     "reelwire": "dist/bridge/cli.js"
@@ -26,8 +28,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "node e2e/run.mjs",
-    "check": "npm run typecheck && npm test && npm run build",
-    "publish:site": "npm run check && node scripts/publish-site.mjs"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",
