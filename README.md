@@ -4,7 +4,7 @@ Edit video in your browser. Delete words to cut footage, turn interviews into ca
 
 [Quick start](#quick-start) · [Connect Claude Code or Codex](#connect-claude-code-or-codex) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
-![Reelwire editing the Night Market sample with captions, layered clips and agent controls](docs/editor.png)
+[![Reelwire — Cut video by editing the text. In your browser. On your device.](docs/reelwire.png)](docs/editor.png)
 
 **Edit by hand or with an agent.** Claude Code and Codex work on the same timeline you see. Review the result and undo an agent’s changes in one step. Speech recognition and face detection run locally. An agent is optional.
 
