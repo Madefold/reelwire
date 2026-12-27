@@ -68,6 +68,9 @@ function Welcome() {
     <div className="welcome">
       <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Add a video</b><span><span className="if-keys">Drop it here, or click to choose files. </span>Your files stay on this device.</span></button>
       <div className="or"><button type="button" className="btn" onClick={() => ed.set({ dialog: 'record' })}><Icon name="rec" />Record</button><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
+      {location.protocol === 'https:' && !('saveStudioFile' in window) && <aside className="house-ad" aria-label="Advertisement">
+        <small>Advertisement</small> <a href="https://superhit.royalpinto007.com/" rel="sponsored noreferrer" target="_blank">Superhit · Turn screenshots into a film ↗</a>
+      </aside>}
     </div>
   );
 }

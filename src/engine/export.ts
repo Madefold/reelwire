@@ -59,6 +59,17 @@ async function draft(ext: string, need: number) {
 export const heard = (p: Project) => p.tracks.some(t => !t.muted && t.clips.some(c => c.type === 'audio' || (c.type === 'video' && p.media.find(m => m.id === c.mediaId)?.hasAudio)));
 
 /** Writes straight to disk, one second at a time. */
+// Some Android encoders support H.264 Main or Baseline but reject High.
+async function compatibleAvc(config: { width: number; height: number; bitrate: number }, fps: number) {
+  const blocks = Math.ceil(config.width / 16) * Math.ceil(config.height / 16);
+  if (blocks > 8192 || blocks * fps > 522240) return;
+  const level = blocks <= 3600 && blocks * fps <= 108000 && config.bitrate <= 14000000 ? '1f' : blocks * fps <= 245760 ? '29' : '2a';
+  for (const profile of ['4d40', '4200']) {
+    const fullCodecString = 'avc1.' + profile + level;
+    if (await canEncodeVideo('avc', { ...config, frameRate: fps, fullCodecString })) return fullCodecString;
+  }
+}
+
 async function attempt(p: Project, pool: MediaPool, o: ExportOptions, progress: (done: number) => void, signal: { cancelled: boolean }, level: number): Promise<ExportResult> {
   const t0 = performance.now(), total = projectFrames(p) / p.fps, from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), seconds = to - from, took = () => (performance.now() - t0) / 1000;
   if (seconds <= 0) throw new Error('There is nothing on the timeline to export');
@@ -66,13 +77,15 @@ async function attempt(p: Project, pool: MediaPool, o: ExportOptions, progress: 
   const only = soundOnly(o.format), fps = o.fps ?? p.fps, sound = only || (o.audio !== false && heard(p)); if (only && !heard(p)) throw new Error('There is no sound on the timeline to export'); if (sound && cleaned(p)) await remover.load();
   const { width, height } = only ? { width: 0, height: 0 } : outputSize(p, o.height), bitrate = videoBits(width, height, fps, o.quality), codecs: VideoCodec[] = only ? [] : o.format === 'webm' ? ['vp9', 'vp8'] : ['avc'];
   let codec: VideoCodec | null = null; for (const c of codecs) if (await canEncodeVideo(c, { width, height, bitrate })) { codec = c; break; }
+  const fullCodecString = !codec && !only && o.format === 'mp4' ? await compatibleAvc({ width, height, bitrate }, fps) : undefined;
+  if (fullCodecString) codec = 'avc';
   if (!codec && !only) throw new Error(`This browser cannot encode ${o.format.toUpperCase()} at ${width}x${height}. Try ${o.format === 'mp4' ? 'WebM' : 'MP4'} or a smaller size.`);
   const frames = Math.max(1, Math.round(seconds * fps)), samples = Math.round((frames / fps) * RATE), file = await draft(o.format, guessBytes(p, { ...o, audio: sound }, seconds));
   const format: OutputFormat = o.format === 'webm' ? new WebMOutputFormat() : o.format === 'mp3' ? new Mp3OutputFormat() : o.format === 'wav' ? new WavOutputFormat({ large: samples * 4 > 4e9 }) : new Mp4OutputFormat({ fastStart: 'reserve' });
   const out = new Output({ format, target: file.target() }), canvas = codec && new OffscreenCanvas(width, height), renderer = canvas && new Renderer(canvas, pool), mixer = new Mixer(pool);
   let codecA: AudioCodec | null = null; const older = new Set(encoders);
   try {
-    const video = canvas && new CanvasSource(canvas, { codec: codec!, bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
+    const video = canvas && new CanvasSource(canvas, { codec: codec!, fullCodecString, bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
     if (video) out.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames + 8 });
     let audio: AudioSampleSource | null = null;
     if (sound) { codecA = await pickAudio(o.format); audio = new AudioSampleSource({ codec: codecA, ...(o.format === 'wav' ? {} : { bitrate: SOUND_BITS.video }) } as ConstructorParameters<typeof AudioSampleSource>[0]); out.addAudioTrack(audio, { maximumPacketCount: Math.ceil(samples / 960) + 64 }); }

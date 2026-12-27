@@ -187,3 +187,8 @@ input[type=radio]:checked { box-shadow: inset 0 0 0 5px var(--you); } input[type
 .plain-page { max-width: 34rem; margin: 14vh auto; padding: 0 24px; line-height: 1.55; }
 .plain-page h1 { font-size: 22px; font-weight: 600; margin: 0 0 12px; } .plain-page :is(p, ul) { margin: 0 0 12px; } .plain-page ul { padding-left: 20px; } .plain-page .btn:not(.primary) { background: var(--panel); }
 .plain-page details { margin-top: 24px; color: var(--dim); } .plain-page pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }
+
+.welcome .house-ad { margin-top: 8px; text-align: center; font-size: 12px; line-height: 1.6; }
+.welcome .house-ad small { text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
+.welcome .house-ad a { color: inherit; text-underline-offset: 3px; }
+@media (max-height: 680px), (max-width: 520px) { .welcome .house-ad { display: none; } }

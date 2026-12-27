@@ -26,20 +26,23 @@ async function kept(url) {
   for (const k of [NAME, ...old]) { const hit = (await caches.has(k)) && (await (await caches.open(k)).match(url, { ignoreVary: true })); if (hit) return hit; }
 }
 /** The same answer with the headers that allow several threads. */
-function open(res) {
+function open(res, body = res.body) {
   if (!res.status) return res; const h = new Headers(res.headers);
   h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); h.set('Cross-Origin-Resource-Policy', 'same-origin');
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
 /** Stores what is still missing. The page comes last, so only a complete version ever opens without a connection. */
 async function keep(from) {
   const box = await caches.open(NAME);
   if (!(await box.match(HOME))) {
-    for (const f of FILES) {
+    // Cache the runtime first. Chrome can abort a large streamed Wasm response
+    // during Cache.put. Keep only this one file in memory while installing.
+    for (const f of [...FILES].sort((a, b) => Number(b.endsWith('.wasm')) - Number(a.endsWith('.wasm')))) {
       const url = new URL(f, HOME).href; if (await box.match(url)) continue; const res = await fetch(url);
       // Some hosts answer with the page when a file is missing.
-      if (!res.ok || (/html/.test(res.headers.get('Content-Type')) && !f.endsWith('.html'))) throw new Error(`${f} is not there`); await box.put(url, open(res));
+      if (!res.ok || (/html/.test(res.headers.get('Content-Type')) && !f.endsWith('.html'))) throw new Error(`${f} is not there`);
+      await box.put(url, open(res, f.endsWith('.wasm') ? await res.arrayBuffer() : res.body));
     }
     const res = await fetch(HOME, { cache: 'reload' }), html = await res.clone().text(), parts = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)];
     if (!res.ok || !parts.length || !parts.every(m => FILES.includes(m[1]))) throw new Error('the page belongs to another version'); await box.put(HOME, open(res));

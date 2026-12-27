@@ -7,6 +7,7 @@ const TRIED = 'reelwire.isolated';
 
 /** Starts the helper, see sw.js. The headers it adds apply from the next load, so reload once, before anything has been done here. */
 export async function start() {
+  if ('saveStudioFile' in window) { offline.ready = true; return; }
   const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined; if (!import.meta.env.PROD || !sw) return;
   let soon: ReturnType<typeof setTimeout> | undefined; const thrifty = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   // What is on the screen comes first. The rest of the files can wait a moment.
