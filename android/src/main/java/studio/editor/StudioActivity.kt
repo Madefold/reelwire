@@ -132,33 +132,34 @@ class StudioActivity : AppCompatActivity() {
         root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(ads.shelf, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER) ||
-            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+            editor.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = false
+                allowContentAccess = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
+            editor.webViewClient = site
+            editor.webChromeClient = Chrome()
+            WebViewCompat.addWebMessageListener(editor, "StudioPort", setOf(site.origin)) { _, message, origin, main, reply ->
+                if (main && site.trusted(origin)) export.receive(message, reply)
+            }
+            WebViewCompat.addWebMessageListener(editor, "StudioBrowse", setOf(site.origin)) { _, message, origin, main, _ ->
+                if (main && site.trusted(origin) && message.type == androidx.webkit.WebMessageCompat.TYPE_STRING)
+                    ads.browse(message.data == "browse")
+            }
+            WebViewCompat.addDocumentStartJavaScript(editor,
+                assets.open("export.js").bufferedReader().use { it.readText() }, setOf(site.origin))
+        } else {
             MaterialAlertDialogBuilder(this).setTitle("Update Android System WebView")
                 .setMessage("Update Android System WebView and Chrome in Google Play to enable video editing and file export.")
                 .setPositiveButton("Close") { _, _ -> finish() }.setOnCancelListener { finish() }.show()
             return
         }
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        editor.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        }
-        editor.webViewClient = site
-        editor.webChromeClient = Chrome()
-        WebViewCompat.addWebMessageListener(editor, "StudioPort", setOf(site.origin)) { _, message, origin, main, reply ->
-            if (main && site.trusted(origin)) export.receive(message, reply)
-        }
-        WebViewCompat.addWebMessageListener(editor, "StudioBrowse", setOf(site.origin)) { _, message, origin, main, _ ->
-            if (main && site.trusted(origin) && message.type == androidx.webkit.WebMessageCompat.TYPE_STRING)
-                ads.browse(message.data == "browse")
-        }
-        WebViewCompat.addDocumentStartJavaScript(editor,
-            assets.open("export.js").bufferedReader().use { it.readText() }, setOf(site.origin))
         editor.loadUrl(BuildConfig.HOME)
         onBackPressedDispatcher.addCallback(this) {
             if (editor.canGoBack()) editor.goBack()
@@ -196,7 +197,7 @@ class StudioActivity : AppCompatActivity() {
     internal fun lostRenderer() {
         ads.browse(false)
         rendererGone = true
-        export.cancel("Editor closed")
+        export.cancel("Editor closed", notifyPage = false)
         if (isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this).setTitle("The editor stopped")
             .setMessage("Unsaved edits may be lost. Reopen the editor to continue.")

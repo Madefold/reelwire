@@ -6,7 +6,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <application android:allowBackup="false" android:usesCleartextTraffic="false"
+    <application android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false"
         android:label="${title}" android:icon="@drawable/icon" android:theme="@style/StudioTheme"
         android:supportsRtl="true">
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${adsId}" />

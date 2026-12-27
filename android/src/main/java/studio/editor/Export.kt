@@ -6,6 +6,7 @@ import android.webkit.MimeTypeMap
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.OutputStream
 import java.util.concurrent.Executors
@@ -34,6 +35,10 @@ internal class Export(private val host: StudioActivity) {
         }
     }
 
+    private fun JavaScriptReplyProxy.respond(message: String) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) postMessage(message)
+    }
+
     fun receive(message: WebMessageCompat, reply: JavaScriptReplyProxy) {
         val job = pending
         if (job == null) {
@@ -50,7 +55,7 @@ internal class Export(private val host: StudioActivity) {
                     .setType(type).putExtra(Intent.EXTRA_TITLE, name))
             } catch (_: Exception) {
                 pending = null
-                reply.postMessage("Could not start saving")
+                reply.respond("Could not start saving")
             }
             return
         }
@@ -77,17 +82,17 @@ internal class Export(private val host: StudioActivity) {
                 job.writing = false
                 if (!success) return@runOnUiThread cancel("Could not save file. Check available storage.")
                 if (finish) pending = null
-                job.reply.postMessage("ok")
+                job.reply.respond("ok")
                 if (finish) host.saved(job.name, job.type, checkNotNull(job.uri))
             }
         }
     }
 
-    fun cancel(reason: String) {
+    fun cancel(reason: String, notifyPage: Boolean = true) {
         val job = pending ?: return
         pending = null
         writer.execute { runCatching { job.output?.close() } }
-        job.reply.postMessage(reason)
+        if (notifyPage) job.reply.respond(reason)
     }
 
     fun close() {
