@@ -192,3 +192,14 @@ input[type=radio]:checked { box-shadow: inset 0 0 0 5px var(--you); } input[type
 .welcome .house-ad small { text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
 .welcome .house-ad a { color: inherit; text-underline-offset: 3px; }
 @media (max-height: 680px), (max-width: 520px) { .welcome .house-ad { display: none; } }
+
+.preview-player { background: var(--raise); border-radius: 12px; overflow: hidden; }
+.preview-player video { cursor: pointer; }
+.preview-bar { display: flex; align-items: center; padding: 4px; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.preview-bar button { display: grid; place-items: center; width: 40px; height: 42px; flex: none; border-radius: 10px; }
+.preview-bar button:hover { background: var(--hover); }
+.preview-bar button:first-child { background: var(--you-fill); color: var(--on-you); }
+.preview-bar input[type=range] { --ink: var(--you); height: 40px; width: 0; }
+.preview-player [role=alert] { padding: 8px 12px; color: var(--bad); }
+.preview-player:fullscreen { display: flex; flex-direction: column; justify-content: center; background: var(--bg); }
+.preview-player:fullscreen video { flex: 1; min-height: 0; max-height: none; }

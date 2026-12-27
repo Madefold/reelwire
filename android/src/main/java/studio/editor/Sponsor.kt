@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.edit
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
@@ -60,9 +61,20 @@ internal class Sponsor(private val host: StudioActivity) {
         }
         val density = host.resources.displayMetrics.density
         val inset = (24 * density).toInt()
+        val hint = TextView(host).apply {
+            setText(R.string.age_error)
+            textSize = 14f
+            setTextColor(host.getColor(R.color.studio_accent))
+            setPadding(inset / 3, inset / 3, 0, 0)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+        }
+        field.doAfterTextChanged { hint.visibility = View.GONE }
         val input = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(inset, inset / 2, inset, inset / 3)
             addView(field, -1, -2)
+            addView(hint, -1, -2)
         }
         field.apply {
             setSingleLine()
@@ -85,7 +97,8 @@ internal class Sponsor(private val host: StudioActivity) {
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val age = field.text.toString().toIntOrNull()
             if (age == null || age !in 0..130) {
-                field.error = "Enter your age in whole years"
+                hint.visibility = View.VISIBLE
+                field.requestFocus()
                 return@setOnClickListener
             }
             field.text.clear()

@@ -77,3 +77,13 @@ test('no browsing messages from subframes', () => {
   const window = { StudioBrowse: { postMessage() { assert.fail('unexpected message'); } } };
   runInNewContext(source, { window, top: {} });
 });
+
+test('WebView can capture on devices with a camera and microphone without requiring either at install', () => {
+  const manifest = readFileSync(new URL('./src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  for (const name of ['CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS']) {
+    assert.ok(manifest.includes('android.permission.' + name + '"'), name);
+  }
+  for (const feature of ['camera', 'camera.any', 'microphone']) {
+    assert.ok(manifest.includes('android.hardware.' + feature + '" android:required="false"'), feature);
+  }
+});
