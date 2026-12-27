@@ -27,3 +27,33 @@
     }
   };
 })();
+
+// Only a boolean crosses this separate channel. No project names or media.
+// Batch DOM changes and avoid per-frame work while rendering video.
+(() => {
+  if (window !== top || !window.StudioBrowse) return;
+  window.StudioBrowse.postMessage("edit");
+  let shown = false;
+  let scheduled = false;
+  const update = () => {
+    scheduled = false;
+    const next = !!document.querySelector(".welcome, .projects") &&
+      !document.querySelector('input:focus, textarea:focus, [contenteditable=true]:focus, .export, video:not([paused])[autoplay]');
+    if (next !== shown) {
+      shown = next;
+      window.StudioBrowse.postMessage(next ? 'browse' : 'edit');
+    }
+  };
+  const schedule = () => {
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(update);
+    }
+  };
+  new MutationObserver(schedule).observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded']
+  });
+  document.addEventListener('focusin', schedule);
+  document.addEventListener('focusout', schedule);
+  schedule();
+})();

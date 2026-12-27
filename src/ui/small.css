@@ -35,7 +35,7 @@
   .rec-look:first-child:not(.voice) { height: calc(100dvh - 200px); margin-inline: auto; }
 }
 /* The keyboard is open on a phone: only the picture and what is being typed stay. */
-@media (max-width: 560px) and (max-height: 500px) { .app { grid-template: minmax(0, 1fr) minmax(150px, 58dvh) / minmax(0, 1fr); grid-template-areas: 'stage' 'tl'; } .top, .dock, .divider, .transport { display: none; } .stage { grid-template-rows: minmax(0, 1fr); } }
+@media (max-width: 560px) and (max-height: 500px) { .app:has(:is(input,textarea,[contenteditable=true]):focus) { grid-template: minmax(0, 1fr) minmax(150px, 58dvh) / minmax(0, 1fr); grid-template-areas: 'stage' 'tl'; & :is(.top, .dock, .divider, .transport) { display: none; } & .stage { grid-template-rows: minmax(0, 1fr); } } }
 
 @media (pointer: coarse) {
   :root { font-size: 14px; } .if-keys, kbd { display: none; }
@@ -46,4 +46,27 @@
   .timeline { grid-template-rows: 44px minmax(0, 1fr); } .tool { height: 36px; } .grip { display: none; } .clip.selected .grip { display: block; width: min(20px, 34%); } .clip.selected .clip-name { margin-left: 20px; } .divider { position: relative; } .divider::after { content: ''; position: absolute; z-index: 10; inset: -9px 0; touch-action: none; }
   .places button { min-width: 48px; height: 36px; font-size: 13px; } .pauses li { min-height: 44px; } .pauses label { width: 40px; height: 44px; margin-left: -10px; } .pauses .when { min-width: 48px; line-height: 44px; font-size: 13px; } .pauses summary { min-height: 40px; font-size: 13px; }
   .box b::after, .box em::after { content: ''; position: absolute; inset: -16px; } .cues button { min-height: 36px; } .cues .ib, .media .over { opacity: 1; } .when { min-width: 40px; }
+}
+
+
+/* A short viewport can also mean split screen, a banner or a small phone. */
+@media (max-width: 900px) {
+  .tl-bar { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tl-bar .tool { flex-shrink: 0; white-space: nowrap; }
+  .welcome { align-content: safe center; overflow-y: auto; padding: 8px; }
+  .welcome .drop { background: var(--panel); border-color: var(--faint); }
+  .welcome .drop .icon { color: var(--you-ink); }
+  .welcome .or .btn { background: var(--panel); }
+}
+@media (max-width: 560px) {
+  .app[data-panel=""]:has(.welcome) {
+    grid-template: 48px minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-template-areas: "top" "stage" "dock";
+  }
+  .app[data-panel=""]:has(.welcome) :is(.timeline, .divider, .transport) { display: none; }
+  .app[data-panel=""]:has(.welcome) .stage { grid-template-rows: minmax(0, 1fr); }
+  .welcome .drop { width: 100%; padding: clamp(16px, 6dvh, 40px) 10px; }
+  .welcome .or { gap: 6px; }
+  .welcome .or .btn { padding-inline: 10px; font-size: 13px; }
+  .dock button { flex-basis: 56px; }
 }

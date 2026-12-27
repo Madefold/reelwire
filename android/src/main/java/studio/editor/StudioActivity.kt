@@ -99,20 +99,38 @@ class StudioActivity : AppCompatActivity() {
         val pad = (resources.displayMetrics.density * 16).toInt()
         root.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(pad, 0, pad / 2, 0)
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.icon)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = pad * 0.42f
+                    setColor(getColor(R.color.studio_surface))
+                }
+                clipToOutline = true
+            }, pad * 3 / 2, pad * 3 / 2)
             addView(TextView(context).apply {
+                textSize = 16f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 text = applicationInfo.loadLabel(packageManager)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(pad, 0, 0, 0)
+                setPadding(pad / 2, 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(com.google.android.material.button.MaterialButton(context, null,
-                com.google.android.material.R.attr.materialButtonStyle).apply {
+                com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 setText(R.string.privacy)
+                strokeWidth = 0
+                setIconResource(R.drawable.privacy)
+                iconPadding = pad / 3
+                minHeight = pad * 3
+                setPadding(pad / 2, 0, pad / 2, 0)
                 isAllCaps = false
                 setOnClickListener { ads.preferences() }
             })
         })
         editor = WebView(this)
         root.addView(editor, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(ads.shelf, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER) ||
@@ -135,6 +153,10 @@ class StudioActivity : AppCompatActivity() {
         WebViewCompat.addWebMessageListener(editor, "StudioPort", setOf(site.origin)) { _, message, origin, main, reply ->
             if (main && site.trusted(origin)) export.receive(message, reply)
         }
+        WebViewCompat.addWebMessageListener(editor, "StudioBrowse", setOf(site.origin)) { _, message, origin, main, _ ->
+            if (main && site.trusted(origin) && message.type == androidx.webkit.WebMessageCompat.TYPE_STRING)
+                ads.browse(message.data == "browse")
+        }
         WebViewCompat.addDocumentStartJavaScript(editor,
             assets.open("export.js").bufferedReader().use { it.readText() }, setOf(site.origin))
         editor.loadUrl(BuildConfig.HOME)
@@ -150,7 +172,9 @@ class StudioActivity : AppCompatActivity() {
     internal fun saved(name: String, type: String, uri: Uri) {
         if (isDestroyed || isFinishing) return
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val dialog = MaterialAlertDialogBuilder(this).setTitle("Saved to your device")
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setBackgroundInsetStart(0).setBackgroundInsetEnd(0)
+            .setTitle("Saved to your device")
             .setMessage(name).setView(area).setNegativeButton("Done", null)
             .setPositiveButton("Share") { _, _ ->
                 val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
@@ -164,12 +188,13 @@ class StudioActivity : AppCompatActivity() {
         // The default Material margins leave less than 320dp on many phones.
         val width = resources.displayMetrics.widthPixels
         val density = resources.displayMetrics.density
-        dialog.window?.setLayout(minOf(width - (16 * density).toInt(), (560 * density).toInt()),
+        dialog.window?.setLayout(minOf(width - (24 * density).toInt(), (560 * density).toInt()),
             ViewGroup.LayoutParams.WRAP_CONTENT)
         ads.attach(area, dialog)
     }
 
     internal fun lostRenderer() {
+        ads.browse(false)
         rendererGone = true
         export.cancel("Editor closed")
         if (isFinishing || isDestroyed) return
@@ -183,6 +208,7 @@ class StudioActivity : AppCompatActivity() {
     override fun onPause() { if (!rendererGone) editor.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); if (!rendererGone) editor.onResume() }
     override fun onDestroy() {
+        ads.clear()
         export.close()
         files?.onReceiveValue(null)
         capture?.deny()

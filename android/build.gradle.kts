@@ -39,12 +39,14 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("String", "REWARD", "\"ca-app-pub-3940256099942544/5224354917\"")
             manifestPlaceholders["adsId"] = "ca-app-pub-3940256099942544~3347511713"
             buildConfigField("String", "ADS_ID", "\"${manifestPlaceholders.getValue("adsId")}\"")
             buildConfigField("String", "BANNER", "\"ca-app-pub-3940256099942544/9214589741\"")
         }
         release {
             isMinifyEnabled = true
+            buildConfigField("String", "REWARD", "\"" + setting("reward") + "\"")
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             manifestPlaceholders["adsId"] = setting("adsId")

@@ -163,7 +163,7 @@ cd android
 
 The Android project packages the static editor with the app. Rebuild the web files after changing the editor. Install `android/build/outputs/apk/debug/Studio-debug.apk` on Android 9 or newer with an up-to-date Android System WebView. Available recording and export formats depend on device codecs. Keep the editor open during exports. Choose a destination in the system picker and tap Share after saving. Android app data and browser storage are separate.
 
-The web version uses a static promotional link. The Android version uses Google test IDs in debug builds. A skipped age check or an age under 18 keeps ads off. Adults can see a banner after saving if Google UMP allows requests. Open Privacy to change consent where applicable. Projects are never passed to the ad SDK.
+The web version uses a static promotional link. The Android version uses Google test IDs in debug builds. A skipped age check or an age under 18 keeps ads off. When Google UMP allows requests, adults can see a banner while browsing projects or after saving. Watching an optional rewarded ad after saving pauses banners for an hour on this device. Open Privacy to change consent where applicable. Projects are never passed to the ad SDK.
 
 Before distributing your own build, replace the application ID and ad identifiers in `android/studio.properties`, configure your consent messages and privacy disclosures, and sign the release bundle with your own upload key. Keep signing material outside the repository.
 

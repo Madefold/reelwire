@@ -47,3 +47,33 @@ test('cancellation and write errors release the next save', async () => {
     assert.equal(calls.shift(), 'abort');
   }
 });
+
+test('only browsing state crosses the separate ad channel and changes are batched', () => {
+  const messages = [];
+  let visible = false, typing = false, frame, dirty;
+  const window = { StudioBrowse: { postMessage: value => messages.push(value) } };
+  const document = {
+    querySelector: selector => selector.includes('input:focus') ? typing : visible,
+    addEventListener() {},
+  };
+  runInNewContext(source, {
+    window, top: window, document,
+    MutationObserver: class { constructor(fn) { dirty = fn; } observe() {} },
+    requestAnimationFrame(fn) { assert.equal(frame, undefined); frame = fn; },
+  });
+  function flush() { const fn = frame; frame = undefined; fn(); }
+  flush();
+  visible = true;
+  dirty(); dirty(); flush();
+  dirty(); flush();
+  typing = true;
+  dirty(); flush();
+  typing = false; visible = false;
+  dirty(); flush();
+  assert.deepEqual(messages, ['edit', 'browse', 'edit']);
+});
+
+test('no browsing messages from subframes', () => {
+  const window = { StudioBrowse: { postMessage() { assert.fail('unexpected message'); } } };
+  runInNewContext(source, { window, top: {} });
+});
