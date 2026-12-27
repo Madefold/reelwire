@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.webkit.*
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -21,7 +20,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class StudioActivity : AppCompatActivity() {
     private val site = BundledSite(this)
@@ -155,7 +153,7 @@ class StudioActivity : AppCompatActivity() {
             WebViewCompat.addDocumentStartJavaScript(editor,
                 assets.open("export.js").bufferedReader().use { it.readText() }, setOf(site.origin))
         } else {
-            MaterialAlertDialogBuilder(this).setTitle("Update Android System WebView")
+            StudioCard(this).setTitle("Update Android System WebView")
                 .setMessage("Update Android System WebView and Chrome in Google Play to enable video editing and file export.")
                 .setPositiveButton("Close") { _, _ -> finish() }.setOnCancelListener { finish() }.show()
             return
@@ -163,34 +161,41 @@ class StudioActivity : AppCompatActivity() {
         editor.loadUrl(BuildConfig.HOME)
         onBackPressedDispatcher.addCallback(this) {
             if (editor.canGoBack()) editor.goBack()
-            else MaterialAlertDialogBuilder(this@StudioActivity).setTitle("Close the editor?")
+            else StudioCard(this@StudioActivity).setTitle("Close the editor?")
                 .setMessage("Save your work before leaving. An active export will stop.")
                 .setNegativeButton("Keep editing", null).setPositiveButton("Close") { _, _ -> finish() }.show()
         }
         ads.start()
     }
 
+    internal fun notice(text: String) {
+        if (isFinishing || isDestroyed) return
+        com.google.android.material.snackbar.Snackbar.make(editor, text,
+            com.google.android.material.snackbar.Snackbar.LENGTH_LONG).apply {
+            view.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(getColor(R.color.studio_accent))
+                cornerRadius = resources.displayMetrics.density * 16
+            }
+            setTextColor(getColor(R.color.studio_surface))
+            setTextMaxLines(4)
+            show()
+        }
+    }
+
     internal fun saved(name: String, type: String, uri: Uri) {
         if (isDestroyed || isFinishing) return
         val area = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setBackgroundInsetStart(0).setBackgroundInsetEnd(0)
-            .setTitle("Saved to your device")
-            .setMessage(name).setView(area).setNegativeButton("Done", null)
+        val dialog = StudioCard(this)
+            .savedFile(name).setView(area).setNegativeButton("Done", null)
             .setPositiveButton("Share") { _, _ ->
                 val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 send.clipData = ClipData.newRawUri(name, uri)
                 try { startActivity(Intent.createChooser(send, "Share file")) }
                 catch (_: android.content.ActivityNotFoundException) {
-                    Toast.makeText(this, "No sharing app available", Toast.LENGTH_SHORT).show()
+                    this.notice("No sharing app available")
                 }
             }.show()
-        // The default Material margins leave less than 320dp on many phones.
-        val width = resources.displayMetrics.widthPixels
-        val density = resources.displayMetrics.density
-        dialog.window?.setLayout(minOf(width - (24 * density).toInt(), (560 * density).toInt()),
-            ViewGroup.LayoutParams.WRAP_CONTENT)
         ads.attach(area, dialog)
     }
 
@@ -199,7 +204,7 @@ class StudioActivity : AppCompatActivity() {
         rendererGone = true
         export.cancel("Editor closed", notifyPage = false)
         if (isFinishing || isDestroyed) return
-        MaterialAlertDialogBuilder(this).setTitle("The editor stopped")
+        StudioCard(this).setTitle("The editor stopped")
             .setMessage("Unsaved edits may be lost. Reopen the editor to continue.")
             .setPositiveButton("Reopen") { _, _ -> recreate() }
             .setNegativeButton("Close") { _, _ -> finish() }

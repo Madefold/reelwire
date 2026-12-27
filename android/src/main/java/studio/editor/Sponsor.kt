@@ -12,7 +12,6 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.content.edit
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.doOnLayout
@@ -25,7 +24,6 @@ import com.google.android.libraries.ads.mobile.sdk.banner.BannerAdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.AdLoadCallback
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -88,13 +86,14 @@ internal class Sponsor(private val host: StudioActivity) {
                 setStroke(density.toInt().coerceAtLeast(1), host.getColor(R.color.studio_accent))
             }
         }
-        val dialog = MaterialAlertDialogBuilder(host).setTitle("How old are you?")
+        val card = StudioCard(host).setTitle("How old are you?")
             .setMessage("Your age helps choose privacy settings on this device. Your exact age stays unsaved. You can skip and use every editing tool.")
             .setView(input).setNegativeButton("Skip", null).setPositiveButton("Continue", null)
             .setOnDismissListener {
                 if (!adult && !settings.contains("restricted")) settings.edit { putBoolean("restricted", false) }
-            }.show()
-        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            }
+        val dialog = card.show()
+        card.primary.setOnClickListener {
             val age = field.text.toString().toIntOrNull()
             if (age == null || age !in 0..130) {
                 hint.visibility = View.VISIBLE
@@ -127,7 +126,7 @@ internal class Sponsor(private val host: StudioActivity) {
     fun preferences() {
         val text = if (adult) "Banners may appear while browsing projects or after saving. An optional rewarded ad pauses banners for an hour. Google may process your IP address, device IDs, ad interactions and diagnostics for advertising, measurement and fraud prevention. Your media is never sent to the ad service."
             else "Advertising is off. Editing and exporting are available without ads."
-        val dialog = MaterialAlertDialogBuilder(host).setTitle("Privacy").setMessage(text)
+        val dialog = StudioCard(host).setTitle("Privacy").setMessage(text)
             .setNegativeButton("Close", null)
         if (!adult && !settings.getBoolean("restricted", false)) {
             dialog.setPositiveButton("Age settings") { _, _ -> screen() }
@@ -141,7 +140,7 @@ internal class Sponsor(private val host: StudioActivity) {
                         busy = false
                         ready = it == null && consent.canRequestAds()
                         sync()
-                        if (it != null) Toast.makeText(host, "Please try again later", Toast.LENGTH_SHORT).show()
+                        if (it != null) host.notice("Please try again later")
                     }
                 }
             } else if (!ready) dialog.setPositiveButton("Retry consent check") { _, _ -> refresh() }
@@ -203,10 +202,11 @@ internal class Sponsor(private val host: StudioActivity) {
             inDialog = false
             sync()
         }
-        if (!allowed()) return
+        if (!allowed()) { area.visibility = View.GONE; return }
         val button = com.google.android.material.button.MaterialButton(host, null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setText(R.string.reward_break)
+            cornerRadius = (16 * host.resources.displayMetrics.density).toInt()
             textSize = 13f
             setPadding((8 * host.resources.displayMetrics.density).toInt(), 0, (8 * host.resources.displayMetrics.density).toInt(), 0)
             minHeight = (48 * host.resources.displayMetrics.density).toInt()
@@ -274,7 +274,7 @@ internal class Sponsor(private val host: StudioActivity) {
         if (!allowed()) return
         inDialog = true
         clear()
-        val loading = MaterialAlertDialogBuilder(host).setMessage("Loading optional ad…")
+        val loading = StudioCard(host).setMessage("Loading optional ad…")
             .setNegativeButton("Cancel", null).show()
         var presenting = false
         fun finish() {
@@ -285,7 +285,7 @@ internal class Sponsor(private val host: StudioActivity) {
         fun unavailable() {
             if (loading.isShowing) {
                 loading.dismiss()
-                Toast.makeText(host, "Ad unavailable. Try again later.", Toast.LENGTH_SHORT).show()
+                host.notice("Ad unavailable. Try again later.")
             }
         }
         host.lifecycleScope.launch {
@@ -306,12 +306,12 @@ internal class Sponsor(private val host: StudioActivity) {
                         override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
                             ad.destroy()
                             finish()
-                            Toast.makeText(host, "Ad unavailable", Toast.LENGTH_SHORT).show()
+                            host.notice("Ad unavailable")
                         }
                     }
                     ad.show(host) {
                         settings.edit { putLong("quietUntil", System.currentTimeMillis() + 3_600_000L) }
-                        Toast.makeText(host, "Banners paused for one hour", Toast.LENGTH_SHORT).show()
+                        host.notice("Banners paused for one hour")
                     }
                 }
             })
