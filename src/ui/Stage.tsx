@@ -40,7 +40,7 @@ export function Stage() {
         <div className="right">
           <Select label="Canvas shape" value={ratio} options={[...SIZES.map(s => ({ id: s.id, name: s.id, note: s.note })), ...(ratio === 'custom' ? [{ id: 'custom', name: `${p.width} x ${p.height}` }] : [])]} onChange={v => { const s = SIZES.find(x => x.id === v); if (s && e.do([{ op: 'setProject', width: s.w, height: s.h }], `Change shape to ${s.id}`)) offerFill(); }} />
           {isTall(p) && <IconButton icon="phone" label="Show what the apps cover" on={cover} onClick={see} />}
-          <IconButton icon="full" label="Full screen" keys="F" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current!.requestFullscreen(); }} />
+          {document.fullscreenEnabled && <IconButton icon="full" label="Full screen" keys="F" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void shell.current?.requestFullscreen().catch(() => e.toast('Full screen unavailable', true)); }} />}
         </div>
       </div>
     </section>

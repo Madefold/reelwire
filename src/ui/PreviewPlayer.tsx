@@ -16,7 +16,12 @@ export function PreviewPlayer({ src, audio = false, autoPlay = false }: { src: s
   function toggle() {
     const el = media.current;
     if (!el) return;
-    if (el.paused) void el.play().catch(() => setFailed(true));
+    if (el.paused) {
+      if (el.error) el.load();
+      void el.play().catch((error) => {
+        if (error.name !== "AbortError" && el.isConnected) setFailed(true);
+      });
+    }
     else el.pause();
   }
   const events = {
@@ -25,6 +30,7 @@ export function PreviewPlayer({ src, audio = false, autoPlay = false }: { src: s
     onPlay: () => { setPlaying(true); setFailed(false); },
     onPause: () => setPlaying(false),
     onError: () => setFailed(true),
+    onEmptied: () => { setPlaying(false); setTime(0); setDuration(0); setFailed(false); },
     onDurationChange: () => {
       const value = media.current?.duration;
       setDuration(value && Number.isFinite(value) ? value : 0);
@@ -49,7 +55,7 @@ export function PreviewPlayer({ src, audio = false, autoPlay = false }: { src: s
         <Icon name={muted ? 'mute' : 'sound'} />
       </button>
       {!audio && document.fullscreenEnabled && <button type="button" aria-label="Toggle fullscreen" onClick={() => {
-        if (document.fullscreenElement) void document.exitFullscreen();
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
         else void root.current?.requestFullscreen().catch(() => {});
       }}><Icon name="full" /></button>}
     </div>

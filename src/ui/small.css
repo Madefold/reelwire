@@ -30,6 +30,8 @@
   .app { grid-template: 44px minmax(0, 1fr) / auto minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'top top top' 'dock stage tl'; } .divider { display: none; }
   .dock { flex-direction: column; overflow: hidden auto; padding: 4px; border-top: 0; border-right: 1px solid var(--line); } .dock button { flex: none; width: 62px; } .timeline, .library, .side { border-left: 1px solid var(--line); }
   .clock { display: grid; font-size: 12px; line-height: 16px; } .tl-bar .sep, .tl-bar .zoom, .tl-bar [aria-label^=Zoom], .tl-bar [aria-label=Snap], .tl-bar [aria-label='Close gaps'] span { display: none; } .tool { padding: 0 9px; white-space: nowrap; }
+  .tl-bar { padding: 0 4px; gap: 0; }
+  .tl-bar .tool { margin: 0; padding: 0 5px; gap: 4px; min-width: 40px; justify-content: center; }
   .drop { padding: 14px 20px; } .drop .icon { display: none; } .welcome { gap: 8px; }
   .modal.rec:not(.beside) { margin-block: auto; } .modal.rec:has(.rec-kinds) { width: min(680px, calc(100vw - 32px)); } .rec .modal-body:has(.rec-kinds) { display: grid; grid-template-columns: minmax(0, 1fr) 272px; column-gap: 18px; align-content: start; } .rec-kinds ~ :not(.rec-look), .rec-kinds { grid-column: 2; } .rec-kinds + .rec-look { grid-area: 1 / 1 / span 9; align-self: start; margin: 0; }
   .rec-look:first-child:not(.voice) { height: calc(100dvh - 200px); margin-inline: auto; }

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import androidx.core.view.WindowCompat
 import android.view.ViewGroup
 import android.webkit.*
 import android.widget.LinearLayout
@@ -49,7 +51,32 @@ class StudioActivity : AppCompatActivity() {
         } else request.deny()
     }
 
+    private var fullscreen: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    private fun leaveFullscreen() {
+        val view = fullscreen ?: return
+        val callback = fullscreenCallback
+        fullscreen = null
+        fullscreenCallback = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        WindowCompat.getInsetsController(window, editor).show(WindowInsetsCompat.Type.systemBars())
+        callback?.onCustomViewHidden()
+    }
+
     private inner class Chrome : WebChromeClient() {
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (fullscreen != null || isFinishing || rendererGone) return callback.onCustomViewHidden()
+            fullscreen = view
+            fullscreenCallback = callback
+            view.setBackgroundColor(android.graphics.Color.BLACK)
+            addContentView(view, ViewGroup.LayoutParams(-1, -1))
+            WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.systemBars())
+        }
+
+        override fun onHideCustomView() = leaveFullscreen()
+
+
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             if (files != null || !site.trusted(view.url.orEmpty().toUri())) return false
             val types = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { '/' in it }
@@ -160,7 +187,8 @@ class StudioActivity : AppCompatActivity() {
         }
         editor.loadUrl(BuildConfig.HOME)
         onBackPressedDispatcher.addCallback(this) {
-            if (editor.canGoBack()) editor.goBack()
+            if (fullscreen != null) leaveFullscreen()
+            else if (editor.canGoBack()) editor.goBack()
             else StudioCard(this@StudioActivity).setTitle("Close the editor?")
                 .setMessage("Save your work before leaving. An active export will stop.")
                 .setNegativeButton("Keep editing", null).setPositiveButton("Close") { _, _ -> finish() }.show()
@@ -202,6 +230,7 @@ class StudioActivity : AppCompatActivity() {
     internal fun lostRenderer() {
         ads.browse(false)
         rendererGone = true
+        leaveFullscreen()
         export.cancel("Editor closed", notifyPage = false)
         if (isFinishing || isDestroyed) return
         StudioCard(this).setTitle("The editor stopped")
@@ -214,6 +243,7 @@ class StudioActivity : AppCompatActivity() {
     override fun onPause() { if (!rendererGone) editor.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); if (!rendererGone) editor.onResume() }
     override fun onDestroy() {
+        leaveFullscreen()
         ads.clear()
         export.close()
         files?.onReceiveValue(null)

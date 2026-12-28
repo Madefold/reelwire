@@ -15,8 +15,9 @@ const fresh = async () => {
 };
 
 await test('an empty project fits: nothing is cut off or lies on something else', async () => {
-  const r = await p.evaluate(() => { const at = s => document.querySelector(s).getBoundingClientRect(), a = at('.top'), b = at('.drop'), c = at('.or'), d = at('.transport'); return { wide: document.documentElement.scrollWidth, order: [a.bottom <= b.top, b.bottom <= c.top, c.bottom <= d.top] }; });
-  assert.ok(r.wide <= 360, `${r.wide} px wide`); assert.deepEqual(r.order, [true, true, true]);
+  const r = await p.evaluate(() => { const at = s => document.querySelector(s).getBoundingClientRect(), a = at('.top'), b = at('.drop'), c = at('.or'), d = at('.dock'); return { wide: document.documentElement.scrollWidth, order: [a.bottom <= b.top, b.bottom <= c.top, c.bottom <= d.top, d.bottom <= innerHeight + 1] }; });
+  assert.ok(r.wide <= 360, `${r.wide} px wide`); assert.deepEqual(r.order, [true, true, true, true]);
+  assert.ok(!(await seen('.transport')) && !(await seen('.timeline')));
 });
 await fresh();
 await test('the timeline and the panels take turns', async () => {
