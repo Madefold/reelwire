@@ -18,7 +18,9 @@ export const licences = { name: 'licences', apply: 'build' as const, configResol
 export const offline = {
   name: 'offline', apply: 'build' as const, configResolved,
   closeBundle() {
-    const helper = join(out, 'sw.js'), files = inside(out, f => f !== helper), sum = createHash('sha256'), name = (f: string) => relative(out, f).split(sep).join('/'), size = (f: string) => statSync(f).size;
+    // Cloudflare consumes _headers during deployment. A browser cannot fetch it.
+    const helper = join(out, 'sw.js'), headers = join(out, '_headers');
+    const files = inside(out, f => f !== helper && f !== headers), sum = createHash('sha256'), name = (f: string) => relative(out, f).split(sep).join('/'), size = (f: string) => statSync(f).size;
     for (const f of files) sum.update(name(f)).update(readFileSync(f));
     writeFileSync(helper, readFileSync('src/ui/shell/sw.js', 'utf8').replace('__VERSION__', sum.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files.filter(f => name(f) !== 'index.html').sort((a, b) => size(a) - size(b)).map(name))));
   },

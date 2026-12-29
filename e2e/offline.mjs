@@ -26,9 +26,13 @@ const stored = async (p, n) => { for (let i = 0; i < 300; i++) { const k = await
 const version = f => readFileSync(join(f, 'sw.js'), 'utf8').match(/VERSION = '(\w+)'/)[1], one = version('dist/web');
 
 try {
+  await test('the host receives the isolation headers and the offline cache omits them', async () => {
+    assert.equal(readFileSync('dist/web/_headers', 'utf8'), readFileSync('public/_headers', 'utf8'));
+    assert.doesNotMatch(readFileSync('dist/web/sw.js', 'utf8'), /"_headers"/);
+  });
   await test('a first visit gets several threads, and stores every file of the app', async () => {
     const ms = await open(p); await stored(p, k => k.length === 1); const has = await p.evaluate(async () => (await (await caches.open((await caches.keys()).find(k => k.startsWith('reelwire /')))).keys()).map(r => new URL(r.url).pathname.replace('/reelwire/', '')).sort());
-    const all = readdirSync('dist/web', { recursive: true, withFileTypes: true }).filter(f => f.isFile() && f.name !== 'sw.js').map(f => join(f.parentPath, f.name).replace(/^dist\/web\//, '').replace(/^index\.html$/, '')).sort(); assert.deepEqual(has, all); return { ms, files: all.length };
+    const all = readdirSync('dist/web', { recursive: true, withFileTypes: true }).filter(f => f.isFile() && !['sw.js', '_headers'].includes(f.name)).map(f => join(f.parentPath, f.name).replace(/^dist\/web\//, '').replace(/^index\.html$/, '')).sort(); assert.deepEqual(has, all); return { ms, files: all.length };
   });
   await test('help says that it is ready', async () => { await p.evaluate(() => ed.set({ dialog: 'help' })); await p.getByRole('button', { name: 'Use it without a connection' }).click(); await p.getByText('This device has everything it needs.').waitFor({ timeout: 10000 }); await p.keyboard.press('Escape'); });
   await test('Help opens the local privacy policy without replacing the editor', async () => {
