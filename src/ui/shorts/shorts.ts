@@ -89,7 +89,7 @@ let turn: Promise<unknown> = Promise.resolve();
 /** Saves a short as a video file, the way it was left when it was opened before. */
 export const save = (p: Pick): Job => work(p, `Saving "${p.title}"`, async (q, j, signal) => {
   const name = `${fileName(q.name)}.mp4`; j.doing = 'Saving'; j.done = 0; ed.emit(); signal.addEventListener('abort', () => void ed.work.call('cancel', j.id));
-  const result = await ed.work.call('export', j.id, { format: 'mp4', quality: 'good' }, q), f = await store.readExport(result.file); signal.throwIfAborted(); await saveFile(f, name); signal.throwIfAborted(); j.made = { name, url: URL.createObjectURL(f), result }; return `Saved ${name}`;
+  const result = await ed.work.call('export', j.id, { format: 'mp4', quality: 'good' }, q), f = await store.readExport(result.file); signal.throwIfAborted(); await saveFile(f, name); signal.throwIfAborted(); j.made = { name, url: URL.createObjectURL(f), result }; return deviceSave() ? 'Saved to your device' : `Saved ${name}`;
 }, true);
 
 /** Makes shorts and keeps them as projects, without opening one. Those that were made before stay as they were left. */
@@ -116,7 +116,7 @@ export async function saveAll(list: Pick[]) {
   if (bad.length) ed.toast(bad[0].message, true); if (!done.length) return; const [one] = done;
   const count = `${done.length}${done.length < list.length ? ` of ${list.length}` : ''}`;
   const message = list.length === 1
-    ? deviceSave() ? `Saved ${one.made!.name}` : `${one.made!.name} is in your downloads.`
+    ? deviceSave() ? 'Saved to your device' : `${one.made!.name} is in your downloads.`
     : deviceSave() ? `Saved ${count} shorts.` : `${count} shorts are in your downloads.`;
   ed.toast(message, false, list.length === 1 ? { label: 'Watch', run: () => ed.watch(one.made!) } : undefined);
 }

@@ -2,6 +2,7 @@ package studio.editor
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.JavaScriptReplyProxy
@@ -73,17 +74,31 @@ internal class Export(private val host: StudioActivity) {
         } else cancel("Incomplete export")
     }
 
+    // The picker can rename the file, including when another file already exists.
+    // Query on the writer thread. Missing provider metadata must not fail a completed save.
+    private fun savedName(uri: Uri): String? = try {
+        val column = OpenableColumns.DISPLAY_NAME
+        host.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(column)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index)?.takeIf { it.isNotBlank() }
+            else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun write(job: Job, finish: Boolean = false, action: () -> Unit) {
         job.writing = true
         writer.execute {
             val success = runCatching(action).isSuccess
+            val displayName = if (finish && success) job.uri?.let(::savedName) else null
             host.runOnUiThread {
                 if (pending !== job) return@runOnUiThread
                 job.writing = false
                 if (!success) return@runOnUiThread cancel("Could not save file. Check available storage.")
                 if (finish) pending = null
                 job.reply.respond("ok")
-                if (finish) host.saved(job.name, job.type, checkNotNull(job.uri))
+                if (finish) host.saved(displayName ?: job.name, job.type, checkNotNull(job.uri))
             }
         }
     }

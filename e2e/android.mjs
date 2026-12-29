@@ -99,6 +99,16 @@ try {
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await p.getByText(/in your downloads/).count(), 0);
   });
+  await test('the Android export view does not claim the suggested filename was used', async () => {
+    await button('Export').tap();
+    await choose(dialog, 'Format', 'wav');
+    await p.evaluate(() => { window.finished = false; });
+    await dialog.getByRole('button', { name: /^Export .*wav$/ }).tap();
+    await p.waitForFunction(() => window.finished);
+    await p.evaluate(() => StudioPort.onmessage({ data: 'ok' }));
+    await dialog.getByText('Saved to your device', { exact: true }).waitFor();
+    assert.ok(!(await dialog.innerText()).includes(await p.evaluate(() => file.name)));
+  });
   assert.deepEqual(x.errors, []);
   done();
 } finally { await x.close(); }

@@ -35,7 +35,7 @@ export function Watch() { const e = useEd(), made = e.watching; return made && <
 function Done({ j }: { j: Job }) {
   const { name, url, result: r } = j.made!, again = () => { j.seen = true; ed.emit(); };
   return <div className="exported">{r.width ? r.video === 'gif' ? <img src={url} alt={name} /> : <PreviewPlayer key={url} src={url} /> : <PreviewPlayer key={url} src={url} audio />}
-    <p><b>{name}</b> {deviceSave() ? 'was saved' : 'is in your downloads'}</p><p className="note">{r.width ? `${r.width} x ${r.height}, ` : ''}{size(r.bytes)}, made in {span(r.took)}</p>
+    <p>{deviceSave() ? 'Saved to your device' : <><b>{name}</b> is in your downloads</>}</p><p className="note">{r.width ? `${r.width} x ${r.height}, ` : ''}{size(r.bytes)}, made in {span(r.took)}</p>
     <div className="row-btns"><button type="button" className="btn" onClick={again}>Export again</button><button type="button" className="btn" onClick={() => void fetch(url).then(x => x.blob()).then(b => saveAs(b, name))}>Save again</button></div></div>;
 }
 
