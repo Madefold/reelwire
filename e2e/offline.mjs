@@ -31,6 +31,20 @@ try {
     const all = readdirSync('dist/web', { recursive: true, withFileTypes: true }).filter(f => f.isFile() && f.name !== 'sw.js').map(f => join(f.parentPath, f.name).replace(/^dist\/web\//, '').replace(/^index\.html$/, '')).sort(); assert.deepEqual(has, all); return { ms, files: all.length };
   });
   await test('help says that it is ready', async () => { await p.evaluate(() => ed.set({ dialog: 'help' })); await p.getByRole('button', { name: 'Use it without a connection' }).click(); await p.getByText('This device has everything it needs.').waitFor({ timeout: 10000 }); await p.keyboard.press('Escape'); });
+  await test('Help opens the local privacy policy without replacing the editor', async () => {
+    await p.getByRole('button', { name: 'Help', exact: true }).click();
+    const [policy] = await Promise.all([ctx.waitForEvent('page'), p.getByRole('link', { name: 'Privacy policy' }).click()]);
+    try {
+      await policy.getByRole('heading', { name: 'Privacy policy' }).waitFor();
+      assert.equal(policy.url(), new URL('privacy.html', site.url).href);
+      assert.equal(await policy.getByRole('link', { name: 'Open editor' }).getAttribute('href'), './');
+      for (const width of [320, 768, 1280]) {
+        await policy.setViewportSize({ width, height: 640 });
+        assert.ok(await policy.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      assert.ok(await p.locator('dialog.help').isVisible());
+    } finally { await policy.close(); await p.keyboard.press('Escape'); }
+  });
   await test('the browser accepts it as an app', async () => { const c = await ctx.newCDPSession(p), { errors, data } = await c.send('Page.getAppManifest'); assert.deepEqual(errors, []); const { installabilityErrors } = await c.send('Page.getInstallabilityErrors'); assert.deepEqual(installabilityErrors, []); return { name: JSON.parse(data).name }; }, { only: 'chrome' });
   await test('without a connection it opens, plays and exports', async () => {
     await p.getByRole('button', { name: 'Open the sample' }).click(); await p.waitForFunction(() => ed.length > 0); await p.evaluate(() => ed.run([{ op: 'cutRanges', ranges: [[3, ed.length / ed.project.fps]] }], 'Shorter')); await p.evaluate(() => ed.save()); await site.stop(); const ms = await again(p); assert.ok(await p.evaluate(() => ed.length > 0), 'the project is there');

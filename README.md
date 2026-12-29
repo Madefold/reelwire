@@ -2,9 +2,9 @@
 
 Edit video in your browser. Delete words to cut footage, turn interviews into captioned shorts, or record your screen. Your media stays on your device. No account or watermark.
 
-[Quick start](#quick-start) · [Connect Claude Code or Codex](#connect-claude-code-or-codex) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+[Open Reelwire](https://reelwire.royalpinto007.com/) · [Quick start](#quick-start) · [Connect Claude Code or Codex](#connect-claude-code-or-codex) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
-[![Reelwire — Cut video by editing the text. In your browser. On your device.](docs/reelwire.png)](docs/editor.png)
+[![Reelwire · Cut video by editing the text. In your browser. On your device.](public/reelwire.png)](docs/editor.png)
 
 **Edit by hand or with an agent.** Claude Code and Codex work on the same timeline you see. Review the result and undo an agent’s changes in one step. Speech recognition and face detection run locally. An agent is optional.
 
@@ -158,16 +158,31 @@ npm ci
 npm run build
 node --test android/export.test.mjs
 cd android
-./gradlew assembleDebug lintDebug bundleRelease --max-workers=2
+./gradlew assembleDebug lintDebug --max-workers=1 --no-daemon
 ```
 
 The Android project packages the static editor with the app. Rebuild the web files after changing the editor. Install `android/build/outputs/apk/debug/Studio-debug.apk` on Android 9 or newer with an up-to-date Android System WebView. Available recording and export formats depend on device codecs. Keep the editor open during exports. Choose a destination in the system picker and tap Share after saving. Android app data and browser storage are separate.
+
+The Android editor uses the device file picker for exports and backups.
+Back closes the current menu, dialog or editing panel before offering to exit.
+Desktop agents and screen capture are available in supported desktop browsers.
+See the [Android privacy policy](https://reelwire.royalpinto007.com/android-privacy) or [browser privacy policy](public/privacy.html).
 
 The web version uses a static promotional link. The Android version uses Google test IDs in debug builds. A skipped age check or an age under 18 keeps ads off. When Google UMP allows requests, adults can see a banner while browsing projects or after saving. Watching an optional rewarded ad after saving pauses banners for an hour on this device. Open Privacy to change consent where applicable. Projects are never passed to the ad SDK.
 
 Before distributing your own build, replace the application ID and ad identifiers in `android/studio.properties`, configure your consent messages and privacy disclosures, and sign the release bundle with your own upload key. Keep signing material outside the repository.
 
-Caption models require an initial download. Screen capture and local desktop agent integrations depend on browser and platform support.
+Caption models require an initial download.
+Run `npm run e2e -- --lanes 1 android small offline projects real-workflow` for a serial browser check.
+The Android browser check runs the app’s document-start script with simulated WebView message ports.
+Use a debug build on Android to verify the system picker, Back, permissions, consent and test ads.
+
+### Website
+
+Run `npm run build` and publish only `dist/web` at the root of the website.
+Keep the existing Cloudflare routes for `/android-privacy` and `/app-ads.txt` in place.
+Keep the cross-origin isolation headers on the editor and serve `sw.js` with revalidation enabled.
+After publishing, check the editor, Help’s privacy link, both Android routes and an offline reload.
 
 ## License
 

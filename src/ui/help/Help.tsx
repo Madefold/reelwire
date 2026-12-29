@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { version } from '../../../package.json';
 import { Modal, Segments } from '../controls.tsx';
-import { useEd } from '../editor.ts';
+import { deviceSave, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { nice } from '../keys.ts';
 import { TOPICS } from './topics.ts';
@@ -18,11 +18,11 @@ export function Help() {
     <Modal title="Help" onClose={close} wide className="help">
       <div className="if-keys"><Segments label="Help about" value={keys ? 'keys' : 'help'} options={[{ id: 'help', name: 'How to' }, { id: 'keys', name: 'Keys' }]} onChange={v => e.set({ dialog: v })} /></div>
       {keys ? <dl className="shortcuts all">{KEYS.map(([k, v]) => <div key={k}><dt>{nice(k)}</dt><dd>{v}</dd></div>)}</dl>
-        : TOPICS.map(t => <section key={t.id}>
+        : TOPICS.filter(t => !deviceSave() || t.id !== 'agent').map(t => <section key={t.id}>
           <h3><button type="button" aria-expanded={open === t.id} aria-controls={`help-${t.id}`} onClick={() => turn(open === t.id ? '' : t.id)}><Icon name={t.icon} /><span>{t.title}</span><Icon name="down" size={12} /></button></h3>
           {open === t.id && <div id={`help-${t.id}`}><ol>{t.steps.map(s => <li key={s}>{s}</li>)}</ol>{t.done?.() && <p className="done"><Icon name="check" />{t.done()}</p>}{(t.can?.() ?? true) && <button type="button" className="btn small" onClick={() => { close(); t.run(); }}>{t.go}</button>}</div>}
         </section>)}
-      <p className="foot"><span>Reelwire {version}</span>{import.meta.env.PROD && <a href="licences.txt" target="_blank" rel="noopener">Licences</a>}</p>
+      <p className="foot"><span>Reelwire {version}</span><a href={deviceSave() ? 'https://reelwire.royalpinto007.com/android-privacy' : './privacy.html'} target="_blank" rel="noopener noreferrer">Privacy policy</a>{import.meta.env.PROD && <a href="licences.txt" target="_blank" rel="noopener">Licences</a>}</p>
     </Modal>
   );
 }
