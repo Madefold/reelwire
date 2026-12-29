@@ -3,7 +3,7 @@ import { COVER, isTall } from '../core/cover.ts';
 import { findClip, projectFrames } from '../core/types.ts';
 import type { Box } from '../engine/compositor.ts';
 import { IconButton, Select } from './controls.tsx';
-import { ed, timecode, useEd } from './editor.ts';
+import { deviceSave, ed, timecode, useEd } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { editText, loadSample, offerFill, pickFiles } from './actions.ts';
 
@@ -66,9 +66,24 @@ function Welcome() {
   const [busy, setBusy] = useState(false);
   return (
     <div className="welcome">
-      <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}><Icon name="upload" size={28} /><b>Add a video</b><span><span className="if-keys">Drop it here, or click to choose files. </span>Your files stay on this device.</span></button>
-      <div className="or"><button type="button" className="btn" onClick={() => ed.set({ dialog: 'record' })}><Icon name="rec" />Record</button><button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}>{busy ? 'Building the sample' : 'Open the sample'}</button><button type="button" className="btn" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button></div>
-      {location.protocol === 'https:' && !('saveStudioFile' in window) && <aside className="house-ad" aria-label="Advertisement">
+      <button type="button" className="drop" onClick={() => void pickFiles({ place: true })}>
+        <svg className="cut-mark" width="112" height="52" viewBox="0 0 112 52" aria-hidden="true">
+          <rect x="2" y="9" width="52" height="20" rx="4" fill="var(--video)" />
+          <path d="M24 14v10l9-5z" fill="white" />
+          <rect x="58" y="9" width="52" height="20" rx="4" fill="var(--image)" />
+          <rect x="18" y="33" width="76" height="10" rx="3" fill="var(--audio)" />
+          <path d="M24 38h8m3 0h5m3 0h2m3 0h13m3 0h8m3 0h2m3 0h8" stroke="white" opacity=".7" strokeWidth="2" />
+          <path d="M51 1h10v5l-5 5-5-5zM55 8h2v43h-2z" fill="var(--you)" />
+        </svg>
+        <b><Icon name="plus" size={20} />Add a video</b>
+        <span><span className="if-keys">Drop files here or choose them. </span>Your files stay on this device.</span>
+      </button>
+      <div className="or">
+        <button type="button" className="btn" onClick={() => ed.set({ dialog: 'record' })}><Icon name="rec" />Record</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => { setBusy(true); void loadSample().finally(() => setBusy(false)); }}><Icon name="play" />{busy ? 'Building the sample' : 'Open the sample'}</button>
+        {!deviceSave() && <button type="button" className="btn connect" onClick={() => ed.set({ dialog: 'connect' })}>Connect Claude Code or Codex</button>}
+      </div>
+      {location.protocol === 'https:' && !deviceSave() && <aside className="house-ad" aria-label="Advertisement">
         <small>Advertisement</small> <a href="https://superhit.royalpinto007.com/" rel="sponsored noreferrer" target="_blank">Superhit · Turn screenshots into a film ↗</a>
       </aside>}
     </div>

@@ -19,7 +19,63 @@ await test('an empty project fits: nothing is cut off or lies on something else'
   assert.ok(r.wide <= 360, `${r.wide} px wide`); assert.deepEqual(r.order, [true, true, true, true]);
   assert.ok(!(await seen('.transport')) && !(await seen('.timeline')));
 });
+await test('compact start and project name stay within their panels', async () => {
+  const wrong = [];
+  for (const [width, height] of [[320, 480], [360, 640], [667, 300], [768, 1024], [1024, 620], [1280, 720]]) {
+    await p.setViewportSize({ width, height });
+    const issues = await p.evaluate(() => {
+      const out = [], rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const welcome = rect('.welcome'), drop = rect('.drop'), name = rect('.path input');
+      if (drop.top < welcome.top || drop.right > welcome.right + 1) out.push('import');
+      if (name.right > rect('.path').right + 1) out.push('project name');
+      return out;
+    });
+    if (issues.length) wrong.push({ width, issues });
+  }
+  await p.setViewportSize({ width: 360, height: 740 });
+  assert.deepEqual(wrong, []);
+});
+
 await fresh();
+await test('landscape playback controls have separate targets and project tiles can scroll as a whole', async () => {
+  const wrong = [];
+  for (const [width, height] of [[320, 520], [568, 300], [667, 300], [740, 360], [1024, 620]]) {
+    await p.setViewportSize({ width, height });
+    for (const ratio of ['16:9', '9:16']) {
+      await p.evaluate(tall => ed.do([{ op: 'setProject', width: tall ? 1080 : 1920, height: tall ? 1920 : 1080 }], 'Shape'), ratio === '9:16');
+      await still(p.locator('.play'));
+      if (await p.evaluate(() => {
+        const rects = [...document.querySelectorAll('.clock,.transport button')].filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect());
+        return rects.some((r, i) => i > 0 && rects[i - 1].right > r.left + 1);
+      })) wrong.push([width, ratio]);
+    }
+  }
+  await p.setViewportSize({ width: 667, height: 300 });
+  await p.locator('.path button').first().tap();
+  const list = p.locator('dialog.projects ul');
+  await list.waitFor();
+  if (await list.evaluate(el => el.clientHeight < el.querySelector('li').clientHeight)) wrong.push('clipped project tile');
+  await p.locator('dialog.projects [aria-label="Close"]').tap();
+  await p.setViewportSize({ width: 360, height: 740 });
+  await fresh();
+  assert.deepEqual(wrong, []);
+});
+await test('project renaming survives the phone keyboard and long names fit Export', async () => {
+  const name = p.getByLabel('Project name'), title = 'EveningAtTheMarket'.repeat(7);
+  await name.tap();
+  await p.setViewportSize({ width: 360, height: 390 });
+  await still(name);
+  const focused = await name.evaluate(el => document.activeElement === el && el.checkVisibility());
+  await p.setViewportSize({ width: 320, height: 600 });
+  await name.fill(title);
+  await name.press('Enter');
+  await p.getByRole('button', { name: 'Export', exact: true }).tap();
+  const overflow = await p.locator('dialog .modal-body').evaluate(el => el.scrollWidth - el.clientWidth);
+  await p.locator('dialog [aria-label="Close"]').tap();
+  await p.setViewportSize({ width: 360, height: 740 });
+  assert.equal(focused, true);
+  assert.ok(overflow <= 1, `Export is ${overflow}px too wide`);
+});
 await test('the timeline and the panels take turns', async () => {
   assert.ok(await seen('.timeline')); assert.equal(await tab('Timeline').getAttribute('aria-selected'), 'true');
   await tab('Media').tap(); assert.ok(await seen('.library')); assert.ok(!(await seen('.timeline'))); assert.ok(await p.getByRole('button', { name: 'Import files' }).isVisible());

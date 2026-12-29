@@ -3,7 +3,7 @@ import { SUFFIX } from '../../core/backup.ts';
 import { projectFrames } from '../../core/types.ts';
 import { chooseFiles } from '../actions.ts';
 import { Bitmap, Modal, Progress } from '../controls.tsx';
-import { clock, useEd } from '../editor.ts';
+import { clock, deviceSave, useEd } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 import { MenuButton } from '../pop.tsx';
 import * as store from '../storage.ts';
@@ -26,7 +26,7 @@ export function Projects() {
       { label: 'Duplicate', icon: 'copy', run: () => void duplicate(s).then(load).then(() => say(`${s.name} was duplicated`)) }, { label: 'Save a backup', icon: 'export', run: () => void saveBackup(s.project) }, null,
       { label: 'Delete', icon: 'trash', bad: true, run: () => void remove(s).then(yes => { if (yes) { say(`${s.name} was deleted`); void load(); } }) }]} />)}</ul>}
     {list.length > 0 && !shown.length && <p className="note">Nothing found</p>}
-    <p className="note">Projects save by themselves in this browser{used > 0 && ` and take ${gigabytes(used)}`}. Clearing its data deletes them, so save a backup of what matters.</p><p className="sr" role="status">{said}</p>
+    <p className="note">Projects save automatically in {deviceSave() ? 'this app' : 'this browser'}{used > 0 && ` and take ${gigabytes(used)}`}. Clearing its data deletes them. Save a backup first.</p><p className="sr" role="status">{said}</p>
   </Modal>;
 }
 
