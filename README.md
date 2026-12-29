@@ -180,6 +180,18 @@ Use a debug build on Android to verify the system picker, Back, permissions, con
 ### Website
 
 Run `npm run build` and publish only `dist/web` at the root of the website.
+For Cloudflare, copy the build to a staging directory and add the rewrite there.
+
+```sh
+stage=$(mktemp -d)
+cp -R dist/web/. "$stage/"
+cp hosting/cloudflare/_redirects "$stage/"
+```
+
+Publish `$stage` as the static assets directory. The rewrite serves the canonical
+`/privacy.html` URL directly. Keep the rule out of the editor build because
+Cloudflare consumes `_redirects` and the offline cache needs every listed file.
+
 Keep the existing Cloudflare routes for `/android-privacy` and `/app-ads.txt` in place.
 Keep the cross-origin isolation headers on the editor and serve `sw.js` with revalidation enabled.
 After publishing, check the editor, Help’s privacy link, both Android routes and an offline reload.
