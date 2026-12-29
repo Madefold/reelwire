@@ -87,3 +87,15 @@ test('WebView can capture on devices with a camera and microphone without requir
     assert.ok(manifest.includes('android.hardware.' + feature + '" android:required="false"'), feature);
   }
 });
+
+test('release placements match the publisher declared by the website', () => {
+  const settings = readFileSync(new URL('./studio.properties', import.meta.url), 'utf8');
+  const ids = Object.fromEntries(settings.trim().split(/\r?\n/).map(line => line.split('=')));
+  const publisher = /^ca-app-(pub-\d{16})~\d{10}$/.exec(ids.adsId)?.[1];
+  assert.ok(publisher, 'expected an AdMob app ID');
+  assert.notEqual(publisher, 'pub-3940256099942544', 'release should not use the demo account');
+  for (const unit of [ids.banner, ids.reward]) assert.match(unit, new RegExp(`^ca-app-${publisher}/[0-9]{10}$`));
+  assert.notEqual(ids.banner, ids.reward);
+  const sellers = readFileSync(new URL('../public/app-ads.txt', import.meta.url), 'utf8');
+  assert.ok(sellers.split(/\r?\n/).includes(`google.com, ${publisher}, DIRECT, f08c47fec0942fa0`));
+});

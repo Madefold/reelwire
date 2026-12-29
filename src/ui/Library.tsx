@@ -5,7 +5,7 @@ import { emptyProject, type Clip, type Project, type ShaderDef } from '../core/t
 import { MIME, addItem, applyShader, cutNear, dragging, pickFiles, type Item } from './actions.ts';
 import { NAMES, agent } from './agent/link.ts';
 import { Bitmap, IconButton } from './controls.tsx';
-import { ed, saveAs, timecode, useEd, type LibTab } from './editor.ts';
+import { deviceSave, ed, saveAs, timecode, useEd, type LibTab } from './editor.ts';
 import { Icon } from './icons.tsx';
 import { TextTile } from './looks.tsx';
 import { ScriptTab } from './script/Script.tsx';
@@ -99,5 +99,5 @@ function importPack() {
 }
 function ShaderTab({ kind }: { kind: 'effect' | 'transition' }) {
   const e = useEd(), t = kind === 'effect' ? ed.target() : cutNear();
-  return <><p className="note">{kind === 'effect' ? (t ? <>Pick one for <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Pick one for the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} /><p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p><div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{e.project.extensions.length > 0 && <button type="button" className="btn small" title="Saves every custom effect, transition and background of this project in one file" onClick={savePack}>Save pack</button>}</div></>;
+  return <><p className="note">{kind === 'effect' ? (t ? <>Pick one for <b>{t.name}</b>.</> : 'Select a clip, then pick an effect.') : t ? <>Pick one for the cut at <b>{timecode(t.start, e.project.fps).slice(0, 5)}</b>.</> : 'Transitions go between two clips on the main track.'}</p><Shaders kind={kind} />{!deviceSave() && <p className="note tip">Want something that is not here? Ask {NAMES[agent.provider]}, for example: "{kind === 'effect' ? 'make a VHS tape effect' : 'make a transition like a page turning'}".</p>}<div className="row-btns"><button type="button" className="btn small" onClick={importPack}>Import pack</button>{e.project.extensions.length > 0 && <button type="button" className="btn small" title="Saves every custom effect, transition and background of this project in one file" onClick={savePack}>Save pack</button>}</div></>;
 }

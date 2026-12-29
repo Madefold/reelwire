@@ -1,7 +1,7 @@
 import { said, type Said } from '../../core/script.ts';
 import { footage, framed, partOf, suggest, take, type Making, type Pick } from '../../core/shorts.ts';
 import { clipEnd, projectFrames, type Project } from '../../core/types.ts';
-import { ed, saveAs, type Job } from '../editor.ts';
+import { deviceSave, ed, saveFile, type Job } from '../editor.ts';
 import { fileName } from '../exporting.ts';
 import { look, seenIn } from '../faces/faces.ts';
 import * as store from '../storage.ts';
@@ -89,7 +89,7 @@ let turn: Promise<unknown> = Promise.resolve();
 /** Saves a short as a video file, the way it was left when it was opened before. */
 export const save = (p: Pick): Job => work(p, `Saving "${p.title}"`, async (q, j, signal) => {
   const name = `${fileName(q.name)}.mp4`; j.doing = 'Saving'; j.done = 0; ed.emit(); signal.addEventListener('abort', () => void ed.work.call('cancel', j.id));
-  const result = await ed.work.call('export', j.id, { format: 'mp4', quality: 'good' }, q), f = await store.readExport(result.file); signal.throwIfAborted(); saveAs(f, name); j.made = { name, url: URL.createObjectURL(f), result }; return `Saved ${name}`;
+  const result = await ed.work.call('export', j.id, { format: 'mp4', quality: 'good' }, q), f = await store.readExport(result.file); signal.throwIfAborted(); await saveFile(f, name); signal.throwIfAborted(); j.made = { name, url: URL.createObjectURL(f), result }; return `Saved ${name}`;
 }, true);
 
 /** Makes shorts and keeps them as projects, without opening one. Those that were made before stay as they were left. */
@@ -112,8 +112,13 @@ export function edit(p: Pick): void {
 }
 /** Saves these one after the other, and says once how it went. */
 export async function saveAll(list: Pick[]) {
-  const jobs = list.map(save), ends = await Promise.allSettled(jobs.map(j => j.promise)), done = jobs.filter(j => j.made), bad = ends.flatMap(e => (e.status === 'rejected' && (e.reason as Error).message !== 'Cancelled' ? [e.reason as Error] : []));
-  if (bad.length) ed.toast(bad[0].message, true); if (!done.length) return; const [one] = done; ed.toast(list.length === 1 ? `${one.made!.name} is in your downloads.` : `${done.length}${done.length < list.length ? ` of ${list.length}` : ''} shorts are in your downloads.`, false, list.length === 1 ? { label: 'Watch', run: () => ed.watch(one.made!) } : undefined);
+  const jobs = list.map(save), ends = await Promise.allSettled(jobs.map(j => j.promise)), done = jobs.filter(j => j.made), bad = ends.flatMap(e => (e.status === 'rejected' && !['Cancelled', 'Save cancelled'].includes((e.reason as Error).message) ? [e.reason as Error] : []));
+  if (bad.length) ed.toast(bad[0].message, true); if (!done.length) return; const [one] = done;
+  const count = `${done.length}${done.length < list.length ? ` of ${list.length}` : ''}`;
+  const message = list.length === 1
+    ? deviceSave() ? `Saved ${one.made!.name}` : `${one.made!.name} is in your downloads.`
+    : deviceSave() ? `Saved ${count} shorts.` : `${count} shorts are in your downloads.`;
+  ed.toast(message, false, list.length === 1 ? { label: 'Watch', run: () => ed.watch(one.made!) } : undefined);
 }
 /** From a short back to the video it was made of. */
 export async function back() { const s = ed.project.short && (await store.loadProject(ed.project.short.of)); if (!s) return ed.toast('The video this was made from has been deleted.', true); if (await ed.open(s.project)) ed.set({ lib: 'shorts' }); }

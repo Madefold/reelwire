@@ -1,5 +1,6 @@
 <resources>
     <string name="privacy">Privacy</string>
+    <string name="privacy_policy">Read privacy policy</string>
     <string name="age_error">Enter your age in whole years</string>
     <string name="advertisement">Advertisement</string>
     <string name="reward_break">Watch an ad for a banner-free hour</string>

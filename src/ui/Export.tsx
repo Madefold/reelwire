@@ -4,7 +4,7 @@ import { uses } from '../core/fonts.ts';
 import { clipEnd, findClip } from '../core/types.ts';
 import { guessBytes, soundOnly, type Format, type Quality } from '../engine/sizes.ts';
 import { Modal, Segments, Select, Toggle } from './controls.tsx';
-import { deviceSave, ed, saveAs, useEd, type Job } from './editor.ts';
+import { deviceSave, ed, saveAs, saveFile, useEd, type Job } from './editor.ts';
 import { fileName, lastExport, startExport } from './exporting.ts';
 import { pickFiles } from './actions.ts';
 import { things, useReview } from './review/look.ts';
@@ -26,7 +26,7 @@ export function Export() {
 
 function Running({ j }: { j: Job }) {
   const left = j.done > 0.03 ? ((Date.now() - j.startedAt) / 1000 / j.done) * (1 - j.done) : 0;
-  return <div className="exporting"><div className="progress big" role="status"><i style={{ width: `${j.done * 100}%` }} /><span>{j.note ?? `${Math.round(j.done * 100)}%`}{left > 1 && `, about ${span(left)} left`}</span></div><p className="note">You can close this and keep editing. Keep this tab open.</p><button type="button" className="btn" onClick={() => { j.seen = true; j.cancel?.(); ed.emit(); }}>Cancel export</button></div>;
+  return <div className="exporting"><div className="progress big" role="status"><i style={{ width: `${j.done * 100}%` }} /><span>{j.note ?? `${Math.round(j.done * 100)}%`}{left > 1 && `, about ${span(left)} left`}</span></div><p className="note">You can close this and keep editing. {deviceSave() ? 'Keep Reelwire open.' : 'Keep this tab open.'}</p><button type="button" className="btn" onClick={() => { j.seen = true; j.cancel?.(); ed.emit(); }}>Cancel export</button></div>;
 }
 
 /** Plays a video that was just saved. */
@@ -45,9 +45,26 @@ function Form({ failed }: { failed?: string }) {
   const chosen = e.selection.flatMap(id => findClip(p, id)?.clip ?? []), from = Math.min(...chosen.map(c => c.start)) / p.fps, to = Math.max(...chosen.map(clipEnd)) / p.fps, some = part === 'part' && chosen.length > 0, seconds = some ? to - from : e.time(e.length);
   const gif = kind === 'gif', heights = gif ? [480, 360, 240] : [...new Set([short, 2160, 1440, 1080, 720, 480])].filter(h => h <= biggest).sort((a, b) => b - a), h = heights.includes(+height) ? +height : gif ? 480 : short;
   const own = fileName(p.name), name = `${own}${p.media.some(m => m.name.replace(/\.[^.]+$/, '') === own) ? ' edited' : ''}.${kind}`, even = (n: number) => Math.round((n * h) / short / 2) * 2, gone = p.media.filter(m => e.missing.has(m.id) && p.tracks.some(t => t.clips.some(c => uses(c, m)))), fonts = gone.filter(m => m.kind === 'font'), lost = gone.length - fonts.length, picture = !soundOnly(kind as Format) && kind !== 'png', found = useReview().list.filter(f => f.kind !== 'lost').length;
-  const start = () => { if (kind !== 'png') { startExport({ format: kind, height: soundOnly(kind) ? undefined : h, quality, audio, ...(some ? { from, to } : {}) }, name); return; } const j = ed.dialog; void ed.work.call('still', ed.frame).then(b => { saveAs(b, name); ed.toast(`${name} is in your downloads.`); if (ed.dialog === j) ed.set({ dialog: null }); }, (x: Error) => ed.toast(x.message, true)); };
+  const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState('');
+  const start = async () => {
+    if (kind !== 'png') return startExport({ format: kind, height: soundOnly(kind) ? undefined : h, quality, audio, ...(some ? { from, to } : {}) }, name);
+    setSaveError('');
+    setSaving(true);
+    try {
+      const frame = await ed.work.call('still', ed.frame);
+      await saveFile(frame, name);
+      if (!deviceSave()) ed.toast(`${name} is in your downloads.`);
+      if (ed.dialog === 'export') ed.set({ dialog: null });
+    } catch (error) {
+      const message = (error as Error).message;
+      if (message !== 'Save cancelled') {
+        if (ed.dialog === 'export') setSaveError(message);
+        else ed.toast(message, true);
+      }
+    } finally { setSaving(false); }
+  };
   return <>
-    <Select label="Format" value={kind} options={KINDS} onChange={setKind} />
+    <Select label="Format" value={kind} options={KINDS} onChange={v => { setSaveError(''); setKind(v); }} />
     {picture && <Select label="Size" value={String(h)} options={heights.map(x => ({ id: String(x), name: `${x}p`, note: `${Math.round((p.width * x) / short / 2) * 2} x ${Math.round((p.height * x) / short / 2) * 2}${x === short ? ', same as your video' : x > short ? ', only sharper text' : ''}` }))} onChange={setHeight} />}
     {picture && !gif && <div className="field"><label>Quality</label><Segments label="Quality" value={quality} options={[{ id: 'draft', name: 'Small file' }, { id: 'good', name: 'Good' }, { id: 'best', name: 'Best' }]} onChange={setQuality} /></div>}
     {picture && !gif && <div className="field"><label>Sound</label><Toggle label="Sound" on={audio} onChange={setAudio} /></div>}
@@ -55,8 +72,9 @@ function Form({ failed }: { failed?: string }) {
     {lost > 0 && <p className="error">{lost === 1 ? 'A file is' : `${lost} files are`} missing, so {lost === 1 ? 'its clips' : 'their clips'} will be black. <button type="button" className="link" onClick={() => void pickFiles({ place: false })}>Find {lost === 1 ? 'it' : 'them'}</button></p>}
     {fonts.length > 0 && <p className="error">The font {fonts[0].family} is missing, so its texts will look different. <button type="button" className="link" onClick={() => void pickFiles({ place: false })}>Find it</button></p>}
     {found > 0 && <p className="note">{things(found)} first. <button type="button" className="link" onClick={() => e.set({ dialog: null, side: 'review' })}>Open Review</button></p>}
+    {saveError && <p className="error" role="alert">{saveError}</p>}
     {failed && failed !== 'Export cancelled' && <p className="error" role="alert">{failed}</p>}
-    <button type="button" className="btn primary wide" onClick={start}>Export {name}</button>
+    <button type="button" className="btn primary wide" disabled={saving} onClick={() => void start()}>{saving ? 'Saving…' : `Export ${name}`}</button>
     <p className="note">{kind === 'png' ? `${p.width} x ${p.height}` : `${span(seconds)}${picture ? `, ${even(p.width)} x ${even(p.height)}` : ''}, about ${size(guessBytes(p, { format: kind, height: h, quality, audio }, seconds))}`}. Nothing is uploaded</p>
   </>;
 }

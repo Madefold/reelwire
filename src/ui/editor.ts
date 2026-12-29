@@ -37,7 +37,7 @@ export class Editor {
   levels = new Map<string, Float32Array>();
   toasts: Toast[] = [];
   jobs = new Map<number, Job>();
-  side: SideTab = 'agent';
+  side: SideTab = deviceSave() ? 'adjust' : 'agent';
   lib: LibTab = 'media';
   /** Small screens have room for the timeline or one panel. This is the panel, if there is one; larger screens show everything. */
   panel: 'lib' | 'side' | null = null;
@@ -320,8 +320,16 @@ export const clipOf = (id: string | undefined): Clip | null => (id ? findClip(ed
 export const timecode = (f: number, fps: number) => { const s = f / fps, p = (n: number) => String(Math.floor(n)).padStart(2, '0'); return `${p(s / 60)}:${p(s % 60)}.${p((s % 1) * 100 + 1e-6)}`; };
 /** Seconds the way people read them, such as 1:05. */
 export const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-export const deviceSave = () => (window as Window & { saveStudioFile?: (file: Blob, title: string) => Promise<void> }).saveStudioFile;
-export function saveAs(f: Blob, name: string) {
+export function deviceSave() {
+  return (window as Window & { saveStudioFile?: (file: Blob, title: string) => Promise<void> }).saveStudioFile;
+}
+/** Jobs must wait for the Android document picker and final write before marking a file saved. */
+export async function saveFile(f: Blob, name: string): Promise<void> {
   const native = deviceSave();
-  if (native) { void native(f, name).catch((e: Error) => { if (e.message !== 'Save cancelled') ed.toast(e.message, true); }); return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  if (native) return native(f, name);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+export function saveAs(f: Blob, name: string) {
+  void saveFile(f, name).catch((e: Error) => { if (e.message !== 'Save cancelled') ed.toast(e.message, true); });
+}

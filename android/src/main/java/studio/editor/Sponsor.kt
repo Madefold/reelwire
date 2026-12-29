@@ -6,6 +6,7 @@ import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAd
 import com.google.android.libraries.ads.mobile.sdk.rewarded.RewardedAdEventCallback
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -13,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
@@ -87,7 +89,7 @@ internal class Sponsor(private val host: StudioActivity) {
             }
         }
         val card = StudioCard(host).setTitle("How old are you?")
-            .setMessage("Your age helps choose privacy settings on this device. Your exact age stays unsaved. You can skip and use every editing tool.")
+            .setMessage("Your age helps us choose ad settings. We never save your exact age. Skip to keep ads off and use every editing tool.")
             .setView(input).setNegativeButton("Skip", null).setPositiveButton("Continue", null)
             .setOnDismissListener {
                 if (!adult && !settings.contains("restricted")) settings.edit { putBoolean("restricted", false) }
@@ -126,7 +128,18 @@ internal class Sponsor(private val host: StudioActivity) {
     fun preferences() {
         val text = if (adult) "Banners may appear while browsing projects or after saving. An optional rewarded ad pauses banners for an hour. Google may process your IP address, device IDs, ad interactions and diagnostics for advertising, measurement and fraud prevention. Your media is never sent to the ad service."
             else "Advertising is off. Editing and exporting are available without ads."
-        val dialog = StudioCard(host).setTitle("Privacy").setMessage(text)
+        val policy = com.google.android.material.button.MaterialButton(host, null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            strokeWidth = 0
+            setText(R.string.privacy_policy)
+            isAllCaps = false
+            setOnClickListener {
+                val url = "https://reelwire.royalpinto007.com/android-privacy".toUri()
+                try { host.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                catch (_: android.content.ActivityNotFoundException) { host.notice("No browser available") }
+            }
+        }
+        val dialog = StudioCard(host).setTitle("Privacy").setMessage(text).setView(policy)
             .setNegativeButton("Close", null)
         if (!adult && !settings.getBoolean("restricted", false)) {
             dialog.setPositiveButton("Age settings") { _, _ -> screen() }
@@ -198,9 +211,12 @@ internal class Sponsor(private val host: StudioActivity) {
     fun attach(area: LinearLayout, dialog: Dialog) {
         inDialog = true
         clear()
+        // Dismissal is asynchronous. Hand the slot directly to the loading
+        // dialog instead of scheduling a new shelf behind it.
+        var requestedBreak = false
         dialog.setOnDismissListener {
             inDialog = false
-            sync()
+            if (requestedBreak && allowed()) offerBreak() else sync()
         }
         if (!allowed()) { area.visibility = View.GONE; return }
         val button = com.google.android.material.button.MaterialButton(host, null,
@@ -212,8 +228,8 @@ internal class Sponsor(private val host: StudioActivity) {
             minHeight = (48 * host.resources.displayMetrics.density).toInt()
             isAllCaps = false
             setOnClickListener {
+                requestedBreak = true
                 dialog.dismiss()
-                offerBreak()
             }
         }
         area.addView(button, LinearLayout.LayoutParams(-1, -2).apply {
@@ -301,17 +317,26 @@ internal class Sponsor(private val host: StudioActivity) {
                     }
                     presenting = true
                     loading.dismiss()
+                    // Next-Gen SDK event callbacks run on a background thread.
                     ad.adEventCallback = object : RewardedAdEventCallback {
-                        override fun onAdDismissedFullScreenContent() { ad.destroy(); finish() }
-                        override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+                        override fun onAdDismissedFullScreenContent() = host.runOnUiThread {
                             ad.destroy()
                             finish()
-                            host.notice("Ad unavailable")
                         }
+                        override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) =
+                            host.runOnUiThread {
+                                ad.destroy()
+                                finish()
+                                host.notice("Ad unavailable")
+                            }
                     }
                     ad.show(host) {
-                        settings.edit { putLong("quietUntil", System.currentTimeMillis() + 3_600_000L) }
-                        host.notice("Banners paused for one hour")
+                        host.runOnUiThread {
+                            settings.edit { putLong("quietUntil", System.currentTimeMillis() + 3_600_000L) }
+                            // Mediation can report a reward after dismissal.
+                            clear()
+                            host.notice("Banners paused for one hour")
+                        }
                     }
                 }
             })

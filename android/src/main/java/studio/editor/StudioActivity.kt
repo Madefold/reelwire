@@ -186,12 +186,21 @@ class StudioActivity : AppCompatActivity() {
             return
         }
         editor.loadUrl(BuildConfig.HOME)
+        var checkingBack = false
         onBackPressedDispatcher.addCallback(this) {
             if (fullscreen != null) leaveFullscreen()
             else if (editor.canGoBack()) editor.goBack()
-            else StudioCard(this@StudioActivity).setTitle("Close the editor?")
-                .setMessage("Save your work before leaving. An active export will stop.")
-                .setNegativeButton("Keep editing", null).setPositiveButton("Close") { _, _ -> finish() }.show()
+            else if (!rendererGone && !checkingBack) {
+                checkingBack = true
+                editor.evaluateJavascript("window.studioBack?.()") { handled ->
+                    checkingBack = false
+                    if (handled != "true" && !isFinishing && !isDestroyed && !rendererGone) {
+                        StudioCard(this@StudioActivity).setTitle("Close the editor?")
+                            .setMessage("Save your work before leaving. An active export will stop.")
+                            .setNegativeButton("Keep editing", null).setPositiveButton("Close") { _, _ -> finish() }.show()
+                    }
+                }
+            }
         }
         ads.start()
     }

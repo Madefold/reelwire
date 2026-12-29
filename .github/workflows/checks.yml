@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - run: node --test android/export.test.mjs
       - run: npm run check
   # The editor in a real Chrome. Without a graphics chip this is slow, so only some checks run here. "npm run e2e" runs all of them.
   browser:

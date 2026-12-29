@@ -1,7 +1,7 @@
 import { placeRecording, type Recorded } from '../../core/recorded.ts';
 import { newFileId, newId, type Media } from '../../core/types.ts';
 import { GONE } from '../../engine/client.ts';
-import { ed } from '../editor.ts';
+import { deviceSave, ed } from '../editor.ts';
 import * as store from '../storage.ts';
 import { Clock } from './pace.ts';
 import type { Made, RecordApi, Reel } from './record.worker.ts';
@@ -21,6 +21,7 @@ const opens = { read: (): Open[] => { try { return JSON.parse(localStorage.getIt
 /** Why a device does not work, in words that say what to do. */
 function plain(e: unknown, device: string): string {
   const { name, message } = e as Error;
+  if (name === 'NotAllowedError' && deviceSave()) return `Allow the ${device} in Android Settings under Apps, Reelwire, Permissions. Then try again.`;
   if (name === 'NotAllowedError') return /system/i.test(message) ? `Your computer does not let the browser use the ${device}. Allow it in the privacy settings of your computer.` : `The ${device} is blocked for this page. Allow it at the left end of the address bar.`;
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return `No ${device} was found. Plug one in, or choose something else.`;
   if (name === 'NotReadableError' || name === 'AbortError') return `Another program is using the ${device}. Close it, then try again.`;
@@ -53,7 +54,7 @@ class Recorder {
 
   get can() { return !!navigator.mediaDevices?.getUserMedia && 'MediaStreamTrackProcessor' in window; }
   /** Phones have no way to share their screen. */
-  get kinds(): What[] { return 'getDisplayMedia' in navigator.mediaDevices ? ['screen', 'camera', 'both', 'voice'] : ['camera', 'voice']; }
+  get kinds(): What[] { return !deviceSave() && 'getDisplayMedia' in navigator.mediaDevices ? ['screen', 'camera', 'both', 'voice'] : ['camera', 'voice']; }
   get busy() { return this.state === 'count' || this.state === 'on' || this.state === 'held' || this.state === 'saving'; }
   get films() { return this.wish.what === 'camera' || this.wish.what === 'both'; }
   get shares() { return this.wish.what === 'screen' || this.wish.what === 'both'; }

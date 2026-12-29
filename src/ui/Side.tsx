@@ -8,7 +8,7 @@ import { pickFont } from './actions.ts';
 import { AnimatedSlider, Prop, Section, Switch, commit, draftAll, setAll } from './adjust.tsx';
 import { HOSTED, NAMES, agent, type Message } from './agent/link.ts';
 import { Color, IconButton, Segments, Select, Slider, Toggle } from './controls.tsx';
-import { ed, useEd, type SideTab } from './editor.ts';
+import { deviceSave, ed, useEd, type SideTab } from './editor.ts';
 import { croppable } from './faces/faces.ts';
 import { Follow } from './faces/Follow.tsx';
 import { Icon } from './icons.tsx';
@@ -20,9 +20,9 @@ export function Side() {
   const e = useEd(), tabs: { id: SideTab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'agent', name: agent.state === 'on' && agent.providers?.[agent.provider].installed ? NAMES[agent.provider] : 'Agent' }, { id: 'review', name: 'Review' }, { id: 'history', name: 'History' }];
   return (
     <aside className="side" data-side={e.side} aria-label="Details">
-      <div className="tabs" role="tablist">{tabs.map(t => <button type="button" role="tab" key={t.id} aria-selected={e.side === t.id} onClick={() => e.set({ side: t.id })}>{t.name}{t.id === 'agent' && agent.run && <i className="busy" />}</button>)}</div>
+      <div className="tabs" role="tablist">{tabs.filter(t => !deviceSave() || t.id !== 'agent').map(t => <button type="button" role="tab" key={t.id} aria-selected={e.side === t.id} onClick={() => e.set({ side: t.id })}>{t.name}{t.id === 'agent' && agent.run && <i className="busy" />}</button>)}</div>
       <div className="side-body" role="tabpanel" key={e.side + (e.side === 'adjust' ? e.selection.join() : '')}>{e.side === 'adjust' ? <Adjust /> : e.side === 'agent' ? <Chat /> : e.side === 'review' ? <Review /> : <Past />}</div>
-      <Composer />
+      {!deviceSave() && <Composer />}
     </aside>
   );
 }

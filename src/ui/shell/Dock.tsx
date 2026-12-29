@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { agent } from '../agent/link.ts';
-import { useEd, type LibTab, type SideTab } from '../editor.ts';
+import { deviceSave, useEd, type LibTab, type SideTab } from '../editor.ts';
 import { Icon } from '../icons.tsx';
 
 const TABS: ({ name: string; icon: string } & ({ lib: LibTab } | { side: SideTab }))[] = [
@@ -14,6 +14,6 @@ export function Dock() {
   useEffect(() => { bar.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [at]);
   return <nav className="dock" role="tablist" aria-label="Timeline and panels" ref={bar}>
     <button type="button" role="tab" aria-selected={!at} onClick={() => e.set({ panel: null })}><Icon name="timeline" size={20} /><span>Timeline</span></button>
-    {TABS.map(({ name, icon, ...to }) => { const id = 'lib' in to ? to.lib : to.side; return <button type="button" role="tab" key={id} aria-selected={at === id} onClick={() => e.set(to)}><Icon name={icon} size={20} /><span>{name}</span>{id === 'agent' && agent.run && <i className="busy" />}</button>; })}
+    {TABS.filter(t => !deviceSave() || !('side' in t && t.side === 'agent')).map(({ name, icon, ...to }) => { const id = 'lib' in to ? to.lib : to.side; return <button type="button" role="tab" key={id} aria-selected={at === id} onClick={() => e.set(to)}><Icon name={icon} size={20} /><span>{name}</span>{id === 'agent' && agent.run && <i className="busy" />}</button>; })}
   </nav>;
 }
