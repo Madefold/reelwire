@@ -18,6 +18,16 @@ describe('a recording on the timeline', () => {
     // The middle of the circle is as far from the right edge as from the bottom.
     const x = (0.5 + c.x) * q.width + ((n('left') - n('right')) / 2) * w * k, y = (0.5 + c.y) * q.height + ((n('top') - n('bottom')) / 2) * h * k; expect(q.width - x).toBeCloseTo(q.height - y, 0); expect(q.width - x - wide / 2).toBeCloseTo(43, 0);
   });
+  it.each([[2.51, 2.54], [2.54, 2.51], [2.52, 2.58]])('ends paired takes of %s and %s seconds on the last common frame', (a, b) => {
+    const p = put(undefined, { screen: video('intro', 1920, 1080, 4) }).q;
+    const { q, clips } = put(p, { screen: video('screen', 1920, 1080, a), camera: video('camera', 1280, 720, b) });
+    expect(clips.map(({ clip }) => [clip.start, clipEnd(clip)])).toEqual([[120, 195], [120, 195]]);
+    expect(q.media.slice(-2).map(m => m.duration)).toEqual([a, b]);
+  });
+  it('keeps the rest of the screen if only part of the camera recording was recovered', () => {
+    const { clips } = put(undefined, { screen: video('screen', 1920, 1080, 10), camera: video('camera', 1280, 720, 3) });
+    expect(clips.map(({ clip }) => clipEnd(clip))).toEqual([300, 90]);
+  });
   it('lays the voice under the screen it was spoken to', () => { const p = put(undefined, { screen: video('one', 1920, 1080, 4) }).q, { clips: [s, v] } = put(p, { screen: video('two', 1920, 1080), voice: voice() }); expect(v.track.kind).toBe('audio'); expect(v.clip.start).toBe(s.clip.start); });
   it('puts a voice alone where the orange line was, on a track with room', () => {
     const p = put(undefined, { screen: video('one', 1920, 1080, 20) }).q, a = put(p, { voice: voice(5) }, 60); expect([a.clips[0].clip.start, a.clips[0].clip.duration]).toEqual([60, 150]);

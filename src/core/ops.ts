@@ -67,11 +67,13 @@ function mapClip(p: Project, id: string, fn: (c: Clip) => Clip): Project {
   return setTrack(p, track.id, track.clips.map(c => (c.id === id ? fn(c) : c)));
 }
 const overlapping = (t: Track, start: number, end: number, except?: string) => t.clips.find(c => c.id !== except && c.start < end && clipEnd(c) > start);
+/** Count complete frames, allowing for small timestamp rounding errors. */
+export const sourceLength = (seconds: number, fps: number) => Math.max(1, Math.floor(seconds * fps + 1e-3));
 /** How many frames a clip may still grow to the right before its source runs out. */
 export function sourceFrames(p: Project, c: Clip): number {
   const m = p.media.find(x => x.id === c.mediaId);
   if (!m || m.kind === 'image') return Infinity;
-  return Math.max(1, Math.floor(((m.duration - c.in) / c.speed) * p.fps + 1e-3));
+  return sourceLength((m.duration - c.in) / c.speed, p.fps);
 }
 const kindOf = (t: ClipType): Track['kind'] => (t === 'audio' ? 'audio' : 'visual');
 

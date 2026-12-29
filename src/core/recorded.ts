@@ -1,4 +1,4 @@
-import type { Op } from './ops.ts';
+import { sourceLength, type Op } from './ops.ts';
 import { clipEnd, newId, type Media, type Project } from './types.ts';
 
 /** The files of one recording. They all began at the same moment. */
@@ -27,8 +27,16 @@ function corner(p: { width: number; height: number }, m: Media): { set: { x: num
 export function placeRecording(p: Project, r: Recorded, at: number): { ops: Op[]; ids: string[] } {
   const all = [r.screen, r.camera, r.voice].filter(m => !!m), first = r.screen ?? r.camera, ops: Op[] = all.filter(m => !p.media.some(x => x.id === m.id)).map(media => ({ op: 'addMedia', media })), ids: string[] = [], id = () => { const n = newId('c'); ids.push(n); return n; };
   const size = first ? shape(p, first) : [], canvas = { width: size[0]?.width ?? p.width, height: size[0]?.height ?? p.height }, main = p.tracks.find(t => t.kind === 'visual'), start = first ? (main?.clips.reduce((n, c) => Math.max(n, clipEnd(c)), 0) ?? 0) / p.fps : at / p.fps;
-  ops.push(...size); if (first) ops.push({ op: 'addClip', id: id(), media: first.id, ...(main ? { track: main.id } : {}) });
-  if (r.screen && r.camera) { const { set, crop } = corner(canvas, r.camera), c = id(); ops.push({ op: 'addClip', id: c, media: r.camera.id, at: start, ...set }, { op: 'addEffect', clips: [c], type: 'crop', params: crop }); }
+  // The two encoders can finish a frame or two apart. Trim only this small
+  // difference so a partly recovered camera never cuts off a long screen take.
+  const fps = size[0]?.fps ?? p.fps;
+  let trim: { duration?: number } = {};
+  if (r.screen && r.camera) {
+    const screen = sourceLength(r.screen.duration, fps), camera = sourceLength(r.camera.duration, fps);
+    if (Math.abs(screen - camera) <= 2) trim = { duration: Math.min(screen, camera) / fps };
+  }
+  ops.push(...size); if (first) ops.push({ op: 'addClip', id: id(), media: first.id, ...trim, ...(main ? { track: main.id } : {}) });
+  if (r.screen && r.camera) { const { set, crop } = corner(canvas, r.camera), c = id(); ops.push({ op: 'addClip', id: c, media: r.camera.id, at: start, ...trim, ...set }, { op: 'addEffect', clips: [c], type: 'crop', params: crop }); }
   if (r.voice) ops.push({ op: 'addClip', id: id(), media: r.voice.id, at: start });
   return { ops, ids };
 }
